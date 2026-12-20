@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0910">
+<meta name="description" content="Beyond the Veil — a gothic incremental RPG about souls, memory, and the last Warden.">
+<title>BEYOND THE VEIL — The Last Warden</title>
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<div class="ambient ambient-one" aria-hidden="true"></div>
+<div class="ambient ambient-two" aria-hidden="true"></div>
+<div id="flash"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="app">
+  <header class="masthead">
+    <div class="brand-mark" aria-hidden="true"><span></span></div>
+    <div class="brand-copy">
+      <div class="eyebrow">A GOTHIC INCREMENTAL RPG</div>
+      <h1>BEYOND <span>THE VEIL</span></h1>
+      <div class="brand-subtitle">THE LAST WARDEN</div>
+    </div>
+    <div class="header-side">
+      <div class="status-label"><i></i> THE THRESHOLD IS OPEN</div>
+      <div id="cycleName"></div>
+    </div>
+  </header>
+
+  <main class="game-layout">
+    <section class="panel harvest-panel" id="harvest" aria-label="Soul harvest">
+      <div class="panel-heading">
+        <div><div class="eyebrow">YOUR CURRENT BURDEN</div><h2>The Harvest</h2></div>
+        <div class="sigil" aria-hidden="true">✧</div>
+      </div>
+      <div class="resource-block">
+        <div class="resource-caption">SOULS COLLECTED</div>
+        <div id="souls" aria-live="polite">0</div>
+        <div id="rate"></div>
+      </div>
+      <div id="stage" class="scene-frame">
+        <div class="scene-vignette" aria-hidden="true"></div>
+        <div class="scene-label"><span>THE BETWEEN</span><i></i><span>WANDERER'S FIELD</span></div>
+        <canvas id="field" width="768" height="432" aria-label="A spectral field watched over by the Warden"></canvas>
+        <button id="spirit" hidden aria-label="Catch wandering spirit"></button>
+      </div>
+      <button id="reap" class="primary-action"><span class="action-icon">✧</span><span>Reap</span><small>GATHER THE LOST</small></button>
+      <div class="progress-block">
+        <div class="progress-meta"><span id="debtText"></span><span class="progress-mark">✦</span></div>
+        <div class="bar"><i id="debtFill"></i></div>
+      </div>
+      <button id="ascend" class="wide ascension-action"></button>
+      <div id="buffs"></div>
+      <div class="field-log"><div class="eyebrow">ECHOES IN THE DARK</div><div id="log"></div></div>
+    </section>
+
+    <section class="panel archive-panel" id="side" aria-label="Game archive">
+      <div class="panel-heading archive-heading">
+        <div><div class="eyebrow">THE WARDEN'S RECORD</div><h2>Sanctum Archive</h2></div>
+        <div class="archive-seal" aria-hidden="true">V</div>
+      </div>
+      <div class="archive-intro">What is gathered here may yet change what waits beyond.</div>
+      <nav id="tabs" aria-label="Game sections"></nav>
+      <div id="tabBody" tabindex="0"></div>
+      <div class="archive-foot"><span>BEYOND THE VEIL</span><span>✧</span><span>EST. AFTER THE END</span></div>
+    </section>
+  </main>
+  <footer class="site-footer"><span>THE DEAD REMEMBER.</span><span>THE VEIL FORGETS.</span></footer>
+</div>
+
+<div id="modal" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <div class="modal-ornament" aria-hidden="true">✧</div>
+    <div id="mkicker"></div>
+    <div id="mtitle"></div>
+    <div class="modal-rule"></div>
+    <div id="mtext"></div>
+    <div id="mbtns"></div>
+  </div>
+</div>
+
+<script>
+/*STORY*/
+</script>
+<script>
+/*WORLD*/
+</script>
+<script>
+/*CORE*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>

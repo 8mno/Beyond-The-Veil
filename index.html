@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0910">
+<meta name="description" content="Beyond the Veil — a gothic incremental RPG about souls, memory, and the last Warden.">
+<title>BEYOND THE VEIL — The Last Warden</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0a0910; --bg-soft:#100d18; --panel:#13101b; --panel-raised:#191423;
+  --panel-deep:#0e0c14; --edge:rgba(174,145,211,.17); --edge-strong:rgba(174,145,211,.32);
+  --text:#eee8f5; --dim:#968ba6; --muted:#665d75; --accent:#9571d8; --glow:#d8c9ee;
+  --gold:#c3a66a; --good:#a5c7a5; --bad:#d9798d;
+  --shadow:0 24px 70px rgba(0,0,0,.36);
+}
+* { box-sizing:border-box; }
+html { min-width:320px; background:var(--bg); scroll-behavior:smooth; }
+body {
+  margin:0; min-height:100vh; overflow-x:hidden; color:var(--text);
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(93,62,124,.22), transparent 54%),
+    radial-gradient(ellipse at 88% 70%, rgba(56,37,75,.12), transparent 42%),
+    linear-gradient(145deg,#0a0910 0%,#100d17 48%,#09080e 100%);
+  font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:.01em;
+}
+body:before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.18;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"); }
+.ambient { position:fixed; width:32rem; height:32rem; border-radius:50%; filter:blur(100px); opacity:.09; pointer-events:none; z-index:0; }
+.ambient-one { top:8%; left:-18rem; background:#8a5db5; }
+.ambient-two { right:-20rem; bottom:0; background:#574079; }
+#app { position:relative; z-index:1; width:min(1240px,100%); margin:0 auto; padding:42px 30px 24px; }
+.masthead { display:flex; align-items:center; gap:20px; padding:0 4px 30px; border-bottom:1px solid var(--edge); margin-bottom:26px; }
+.brand-mark { width:54px; height:54px; flex:0 0 54px; position:relative; display:grid; place-items:center; border:1px solid rgba(195,166,106,.4); transform:rotate(45deg); }
+.brand-mark:before,.brand-mark:after { content:""; position:absolute; inset:7px; border:1px solid rgba(195,166,106,.38); }
+.brand-mark:after { inset:16px; background:linear-gradient(135deg,rgba(195,166,106,.25),transparent); }
+.brand-mark span { width:8px; height:8px; background:var(--gold); box-shadow:0 0 18px rgba(195,166,106,.8); z-index:1; }
+.brand-copy { min-width:0; }
+.eyebrow { color:var(--gold); font-size:9px; font-weight:700; letter-spacing:.23em; text-transform:uppercase; }
+h1 { margin:5px 0 1px; font-family:Georgia,"Times New Roman",serif; font-weight:500; font-size:clamp(23px,3.5vw,37px); line-height:1.08; letter-spacing:.13em; color:#f1eaf7; }
+h1 span { color:#b69bd6; }
+.brand-subtitle { margin-top:7px; color:var(--dim); font-size:9px; letter-spacing:.34em; }
+.header-side { margin-left:auto; text-align:right; align-self:center; }
+.status-label { display:flex; justify-content:flex-end; align-items:center; gap:8px; color:#a9b69d; font-size:9px; letter-spacing:.15em; }
+.status-label i { width:6px; height:6px; border-radius:50%; background:#9fbd8f; box-shadow:0 0 10px #9fbd8f; }
+#cycleName { margin-top:8px; color:var(--dim); font-size:10px; letter-spacing:.14em; }
+.game-layout { display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); align-items:start; gap:20px; }
+.panel { min-width:0; position:relative; overflow:hidden; border:1px solid var(--edge); border-radius:5px; background:linear-gradient(155deg,rgba(27,22,37,.96),rgba(15,13,21,.97)); box-shadow:var(--shadow),inset 0 1px rgba(255,255,255,.025); }
+.harvest-panel { padding:25px; }
+.archive-panel { padding:25px 25px 18px; }
+.panel:before { content:""; position:absolute; inset:0 0 auto; height:1px; background:linear-gradient(90deg,transparent,rgba(195,166,106,.35),transparent); pointer-events:none; }
+.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:23px; }
+h2 { margin:5px 0 0; color:#eee7f4; font:500 23px/1.2 Georgia,"Times New Roman",serif; letter-spacing:.015em; }
+.sigil,.archive-seal { display:grid; place-items:center; width:35px; height:35px; color:var(--gold); border:1px solid rgba(195,166,106,.32); border-radius:50%; font-family:Georgia,serif; font-size:18px; }
+.resource-block { padding:18px 18px 15px; border:1px solid var(--edge); background:linear-gradient(110deg,rgba(7,6,11,.65),rgba(42,31,55,.26)); text-align:center; }
+.resource-caption { color:var(--dim); font-size:9px; letter-spacing:.22em; }
+#souls { margin:7px 0 3px; color:#e6d9f4; font:500 clamp(32px,5vw,45px)/1.05 Georgia,"Times New Roman",serif; letter-spacing:.025em; text-shadow:0 0 28px rgba(149,113,216,.22); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#rate { color:#a99bb9; font-size:11px; min-height:17px; font-variant-numeric:tabular-nums; }
+.scene-frame { position:relative; margin:17px 0 14px; overflow:hidden; border:1px solid rgba(174,145,211,.22); background:#09080e; box-shadow:inset 0 0 55px rgba(0,0,0,.5); }
+.scene-frame:before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none; border:1px solid rgba(255,255,255,.035); }
+canvas#field { width:100%; height:auto; aspect-ratio:16/9; display:block; background:#09080e; image-rendering:auto; }
+.scene-vignette { position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(180deg,rgba(5,4,9,.08),transparent 42%,rgba(5,4,9,.42)); }
+.scene-label { position:absolute; top:12px; left:13px; z-index:2; display:flex; align-items:center; gap:8px; color:rgba(235,225,244,.7); font-size:8px; letter-spacing:.17em; text-shadow:0 1px 8px #000; }
+.scene-label i { width:18px; height:1px; background:var(--gold); opacity:.7; }
+#spirit { position:absolute; z-index:3; width:11%; aspect-ratio:1; border:0; padding:0; cursor:pointer; background-size:100% 100%; background-color:transparent; filter:drop-shadow(0 0 12px rgba(216,201,238,.8)); animation:bob 1.8s ease-in-out infinite; }
+@keyframes bob { 50% { transform:translateY(-7px); } }
+button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }
+button:focus-visible { outline:2px solid var(--glow); outline-offset:3px; }
+button:disabled { opacity:.42; cursor:not-allowed; }
+.primary-action { position:relative; width:100%; min-height:64px; display:flex; align-items:center; justify-content:center; gap:12px; border:1px solid rgba(195,166,106,.65); border-radius:3px; background:linear-gradient(110deg,#49365d,#30243e 58%,#40304e); box-shadow:0 8px 24px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.1); }
+.primary-action:hover:not(:disabled) { background:linear-gradient(110deg,#624977,#453254); box-shadow:0 8px 30px rgba(149,113,216,.2); }
+.primary-action:active:not(:disabled) { transform:translateY(1px); }
+#reap { text-align:center; font:500 20px Georgia,"Times New Roman",serif; letter-spacing:.08em; }
+#reap small { display:block; color:#c2b2cf; font:700 8px system-ui,sans-serif; letter-spacing:.2em; }
+.action-icon { color:#e2c78c; font-size:19px; }
+.progress-block { margin-top:20px; }
+.progress-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--dim); font-size:10px; letter-spacing:.04em; }
+.progress-mark { color:var(--gold); }
+.bar { height:5px; overflow:hidden; margin-top:9px; border-radius:8px; background:#08070c; border:1px solid rgba(174,145,211,.15); }
+.bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#74539b,#c3a66a); box-shadow:0 0 12px rgba(149,113,216,.6); transition:width .3s; }
+.ascension-action { width:100%; margin-top:13px; padding:12px 14px; border:1px solid var(--edge-strong); border-radius:3px; background:rgba(255,255,255,.025); color:#d2c4df; font-size:11px; letter-spacing:.04em; text-align:center; }
+.ascension-action:hover:not(:disabled) { border-color:rgba(195,166,106,.55); background:rgba(195,166,106,.07); }
+#buffs { min-height:17px; margin-top:11px; color:#b4c69f; font-size:10px; text-align:center; }
+.field-log { margin-top:17px; padding-top:15px; border-top:1px solid var(--edge); }
+#log { height:56px; overflow:hidden; margin-top:8px; color:#94899e; font:italic 11px/1.6 Georgia,serif; }
+#log .story { color:#c6addd; }
+.archive-heading { margin-bottom:8px; }
+.archive-intro { margin-bottom:19px; color:var(--dim); font:italic 12px/1.5 Georgia,serif; }
+.archive-seal { font-size:14px; letter-spacing:.05em; }
+#tabs { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 13px; border-top:1px solid var(--edge); border-bottom:1px solid var(--edge); margin-bottom:16px; }
+#tabs button { padding:8px 10px; border:1px solid transparent; border-radius:2px; background:transparent; color:#93889f; font-size:10px; letter-spacing:.04em; }
+#tabs button:hover:not(:disabled) { color:#e9dff2; background:rgba(255,255,255,.035); }
+#tabs button.on { border-color:rgba(149,113,216,.35); background:rgba(111,79,145,.2); color:#e3d5f0; box-shadow:inset 0 -1px var(--accent); }
+#tabs button.lock { opacity:.38; }
+#tabBody { min-height:450px; max-height:68vh; overflow-y:auto; padding:0 5px 8px 0; scrollbar-color:#554363 transparent; scrollbar-width:thin; }
+.item { display:block; width:100%; margin-bottom:9px; padding:13px 14px; border:1px solid var(--edge); border-radius:3px; background:rgba(255,255,255,.022); text-align:left; box-shadow:none; }
+.item:hover:not(:disabled) { border-color:var(--edge-strong); background:rgba(149,113,216,.075); }
+.row { display:flex; justify-content:space-between; gap:10px; }
+.qty { display:flex; gap:6px; margin-bottom:12px; }
+.qty button { flex:1; padding:7px 4px; border:1px solid var(--edge); border-radius:2px; background:rgba(255,255,255,.025); color:var(--dim); text-align:center; font-size:10px; }
+.qty button.on { border-color:var(--accent); background:rgba(149,113,216,.18); color:#eee5f6; }
+.note { padding:14px 4px; color:var(--dim); font-size:12px; line-height:1.65; }
+h3 { margin:18px 0 9px; color:var(--gold); font-size:9px; letter-spacing:.2em; text-transform:uppercase; }
+.maxed { border-color:rgba(165,199,165,.45); }
+.entry { margin:0 0 13px; padding:3px 0 3px 13px; border-left:1px solid var(--accent); color:#aaa0b4; font:12px/1.7 Georgia,serif; white-space:pre-wrap; }
+.entry b { display:block; margin-bottom:4px; color:#e1d3ec; font:600 10px system-ui,sans-serif; letter-spacing:.06em; }
+.trophies { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:8px; }
+.trophy { padding:11px; border:1px solid var(--edge); border-radius:2px; color:var(--dim); font-size:10px; line-height:1.5; opacity:.42; }
+.trophy.got { opacity:1; border-color:rgba(195,166,106,.4); background:rgba(195,166,106,.035); }
+.trophy b { display:block; margin-bottom:4px; color:var(--text); }
+.archive-foot { display:flex; justify-content:space-between; gap:8px; padding-top:14px; border-top:1px solid var(--edge); color:#675d71; font-size:8px; letter-spacing:.16em; }
+.site-footer { display:flex; justify-content:center; gap:14px; padding:24px 0 0; color:#62586d; font-size:8px; letter-spacing:.22em; }
+.site-footer span+span:before { content:"·"; margin-right:14px; color:var(--gold); }
+#flash { position:fixed; inset:0; z-index:50; pointer-events:none; background:#e9ddf7; opacity:0; transition:opacity .8s; }
+#flash.on { opacity:.72; transition:none; }
+#toasts { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:45; display:flex; flex-direction:column; gap:7px; align-items:center; pointer-events:none; width:min(92vw,520px); }
+.toast { padding:10px 15px; border:1px solid var(--edge-strong); border-radius:3px; background:rgba(23,18,31,.96); color:#e8dff0; box-shadow:0 12px 35px rgba(0,0,0,.4); font-size:11px; animation:rise .35s ease-out; }
+.toast.story { border-color:rgba(195,166,106,.45); color:#d7c2e8; font:italic 12px Georgia,serif; }
+#modal { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(4,3,7,.84); backdrop-filter:blur(12px); }
+#modal[hidden], #spirit[hidden] { display:none; }
+#modal .box { position:relative; width:min(570px,100%); max-height:92vh; overflow-y:auto; padding:31px; border:1px solid rgba(195,166,106,.38); border-radius:4px; background:linear-gradient(145deg,#211a2b,#110e17); box-shadow:0 30px 100px rgba(0,0,0,.65); animation:rise .4s ease-out; }
+.modal-ornament { margin-bottom:15px; color:var(--gold); font-size:21px; }
+#mkicker { color:var(--gold); font-size:9px; letter-spacing:.2em; text-transform:uppercase; }
+#mtitle { margin:8px 0 14px; color:#f0e8f5; font:500 27px Georgia,serif; }
+.modal-rule { width:55px; height:1px; margin-bottom:17px; background:var(--gold); opacity:.65; }
+#mtext { color:#c5bacd; font:13px/1.8 Georgia,serif; white-space:pre-wrap; }
+#mbtns { display:flex; flex-direction:column; gap:8px; margin-top:22px; }
+#mbtns button { padding:12px 14px; border:1px solid var(--edge-strong); border-radius:2px; background:rgba(255,255,255,.035); text-align:center; font-size:11px; }
+#mbtns button:hover { border-color:var(--gold); background:rgba(195,166,106,.08); }
+#mbtns small { display:block; margin-top:5px; color:var(--dim); font-size:10px; line-height:1.5; }
+@keyframes rise { from { opacity:0; transform:translateY(10px); } }
+@media (max-width:900px) { #app { padding:30px 20px 20px; } .game-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; } .harvest-panel,.archive-panel { padding:19px; } #tabs button { padding:7px 8px; } }
+@media (max-width:700px) {
+  #app { padding:22px 14px 18px; }
+  .masthead { gap:14px; padding-bottom:20px; margin-bottom:17px; }
+  .brand-mark { width:42px; height:42px; flex-basis:42px; }
+  .header-side { max-width:110px; }
+  .status-label { font-size:7px; letter-spacing:.08em; }
+  #cycleName { font-size:8px; line-height:1.5; }
+  .game-layout { grid-template-columns:1fr; }
+  .harvest-panel,.archive-panel { padding:20px; }
+  #tabBody { min-height:300px; max-height:none; }
+  .site-footer { padding-top:18px; font-size:7px; }
+}
+@media (max-width:390px) {
+  #app { padding-inline:10px; }
+  .brand-mark { display:none; }
+  h1 { font-size:22px; letter-spacing:.08em; }
+  .brand-subtitle { font-size:8px; }
+  .harvest-panel,.archive-panel { padding:15px; }
+  .panel-heading { margin-bottom:17px; }
+  h2 { font-size:21px; }
+  #tabs { gap:3px; }
+  #tabs button { padding:7px 6px; font-size:9px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*:before,*:after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+}
+
+</style>
+</head>
+<body>
+<div class="ambient ambient-one" aria-hidden="true"></div>
+<div class="ambient ambient-two" aria-hidden="true"></div>
+<div id="flash"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="app">
+  <header class="masthead">
+    <div class="brand-mark" aria-hidden="true"><span></span></div>
+    <div class="brand-copy">
+      <div class="eyebrow">A GOTHIC INCREMENTAL RPG</div>
+      <h1>BEYOND <span>THE VEIL</span></h1>
+      <div class="brand-subtitle">THE LAST WARDEN</div>
+    </div>
+    <div class="header-side">
+      <div class="status-label"><i></i> THE THRESHOLD IS OPEN</div>
+      <div id="cycleName"></div>
+    </div>
+  </header>
+
+  <main class="game-layout">
+    <section class="panel harvest-panel" id="harvest" aria-label="Soul harvest">
+      <div class="panel-heading">
+        <div><div class="eyebrow">YOUR CURRENT BURDEN</div><h2>The Harvest</h2></div>
+        <div class="sigil" aria-hidden="true">✧</div>
+      </div>
+      <div class="resource-block">
+        <div class="resource-caption">SOULS COLLECTED</div>
+        <div id="souls" aria-live="polite">0</div>
+        <div id="rate"></div>
+      </div>
+      <div id="stage" class="scene-frame">
+        <div class="scene-vignette" aria-hidden="true"></div>
+        <div class="scene-label"><span>THE BETWEEN</span><i></i><span>WANDERER'S FIELD</span></div>
+        <canvas id="field" width="768" height="432" aria-label="A spectral field watched over by the Warden"></canvas>
+        <button id="spirit" hidden aria-label="Catch wandering spirit"></button>
+      </div>
+      <button id="reap" class="primary-action"><span class="action-icon">✧</span><span>Reap</span><small>GATHER THE LOST</small></button>
+      <div class="progress-block">
+        <div class="progress-meta"><span id="debtText"></span><span class="progress-mark">✦</span></div>
+        <div class="bar"><i id="debtFill"></i></div>
+      </div>
+      <button id="ascend" class="wide ascension-action"></button>
+      <div id="buffs"></div>
+      <div class="field-log"><div class="eyebrow">ECHOES IN THE DARK</div><div id="log"></div></div>
+    </section>
+
+    <section class="panel archive-panel" id="side" aria-label="Game archive">
+      <div class="panel-heading archive-heading">
+        <div><div class="eyebrow">THE WARDEN'S RECORD</div><h2>Sanctum Archive</h2></div>
+        <div class="archive-seal" aria-hidden="true">V</div>
+      </div>
+      <div class="archive-intro">What is gathered here may yet change what waits beyond.</div>
+      <nav id="tabs" aria-label="Game sections"></nav>
+      <div id="tabBody" tabindex="0"></div>
+      <div class="archive-foot"><span>BEYOND THE VEIL</span><span>✧</span><span>EST. AFTER THE END</span></div>
+    </section>
+  </main>
+  <footer class="site-footer"><span>THE DEAD REMEMBER.</span><span>THE VEIL FORGETS.</span></footer>
+</div>
+
+<div id="modal" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <div class="modal-ornament" aria-hidden="true">✧</div>
+    <div id="mkicker"></div>
+    <div id="mtitle"></div>
+    <div class="modal-rule"></div>
+    <div id="mtext"></div>
+    <div id="mbtns"></div>
+  </div>
+</div>
+
+<script>
+// BEYOND THE VEIL - story text
+(function (root) {
+"use strict";
+
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
+
+const CHAPTERS = {
+  1: { title:"The Debt", text:
+    "Grey. No sky, no ground, only a cold that remembers having been something else.\n\n" +
+    "A voice like paper burning: \"Warden Vael. You failed the Threshold. The Veil bleeds because of you. Gather the lost, and the debt may yet be paid.\"\n\n" +
+    "You remember nothing. Not your name, not your face. Only the weight of the scythe, and the certainty that you deserve it." },
+  2: { title:"The Ledger", text:
+    "You wake again. The grey is the same, but you are not.\n\n" +
+    "The scythe is lighter. The dead have left things clinging to your robe: lockets, rosaries, candle stubs. Relics, each one warm with a memory and cold with a price.\n\n" +
+    "Something has begun to follow you. It looks like a soul, and it does not want to be harvested. It wants to be seen." },
+  3: { title:"The Hollow Tide", text:
+    "At the edge of the field, things are gathering. Hollows: souls that were never allowed to cross, rotted down to pure hunger.\n\n" +
+    "You know how to fight them. You know it in your hands, the way you know your own name once you remember it. There are rituals older than your oath, and you perform them without thinking.\n\n" +
+    "That is how you know you were someone, once." },
+  4: { title:"The Pale Court", text:
+    "Servants answer your call now, hollow and obedient. They do not breathe, but they listen.\n\n" +
+    "Something watches through their empty eyes. A court of pale faces, patient and well fed. You have been working for them for a very long time.\n\n" +
+    "You are beginning to suspect what you were working toward." },
+  5: { title:"The Veil", text:
+    "The Veil is thin as breath. Everything you have gathered presses against it, a century of the unfinished.\n\n" +
+    "The Court feels you coming. The patience is gone from their voices.\n\n" +
+    "Soon you must choose what you are." },
+};
+
+const FRAGMENTS = {
+  1: [
+    "A bell tolls somewhere beneath the grey. You do not know why it hurts.",
+    "A name surfaces: Aurelith. A city of white towers. You were its guardian once.",
+    "A small hand in yours. A laugh. Gone before you can turn your head.",
+  ],
+  2: [
+    "Aurelith burned with a fever that spared no one. You counted the dead until you lost count.",
+    "Her name was Isolde. Seven winters old. You counted her last.",
+    "The Threshold is a door that only opens one way. You stood in it, and you would not move.",
+  ],
+  3: [
+    "You held her soul at the Threshold for nine days. Souls are not meant to wait. She began to forget her own name.",
+    "The Veil cracked on the ninth night. Not from the plague. From you.",
+    "The Court said: gather the lost and the debt is paid. You never asked where the lost were sent.",
+  ],
+  4: [
+    "Every soul you reap does not cross. It goes up. The Court does not judge the dead. It drinks them.",
+    "The debt is a leash. They made you a harvester because grief makes the best one.",
+    "Deep in the harvest, a small light that knows your name. \"Papa?\"",
+  ],
+  5: [
+    "The Court is no longer patient. Their faces press against the other side of the Veil like moths.",
+    "You can mend the Veil. You can break it. You can take their place. None of these is mercy; only one of them is yours to choose.",
+    "Isolde sleeps in your cupped hands. She asks for nothing. That is the worst of it.",
+  ],
+};
+
+const FINALE = {
+  title:"The Final Reckoning",
+  text:
+    "The Veil hangs before you, thin as breath. Behind it, the Court, hungry and afraid. Around you, every soul you have ever held, pressing and waiting.\n\n" +
+    "Isolde's light rests in your palm. She is no longer forgetting her name.\n\n" +
+    "Three paths remain. None of them leads back.",
+  choices:{
+    redemption:{ label:"Mend the Veil",   sub:"Release every soul. Become the Threshold itself, a Warden who holds nothing back." },
+    liberation:{ label:"Break the Veil",  sub:"Shatter the border between life and death. No Court. No door. No promises." },
+    dominion:  { label:"Take the Throne", sub:"Devour the Court. Keep what you have gathered. Become Death." },
+  },
+};
+
+const ENDINGS = {
+  redemption:{ title:"The Last Warden", text:
+    "You open your hands, and every soul you ever held rises. They do not rush. They pass through you like warm air through a doorway, and you feel each one go: the old, the young, the nameless ones the Court never bothered to count. Isolde is last.\n\n" +
+    "\"Papa, are you coming?\"\n\n\"Not yet,\" you say. \"Someone has to hold the door.\"\n\n" +
+    "The Veil knits itself around your ribs. The Pale Court screams as its feast ends, then falls silent, then goes out. In Aurelith, which has been dust for a hundred years, the bells ring once.\n\n" +
+    "At the Threshold, a Warden stands. He does not hold anyone back. He never will again." },
+  liberation:{ title:"The Shattered Veil", text:
+    "You do not mend the Veil. You break it. The sound is the whole world exhaling.\n\n" +
+    "Souls pour outward, not up into the Court's mouths but everywhere: into rivers and wind and the first spring grass over Aurelith's graves. The Pale Court tries to hold on and finds there is nothing left to hold.\n\n" +
+    "Death is no longer a door. It is a country, and anyone may walk it, and walk back. No one knows what this will make of the living. You do not pretend to.\n\n" +
+    "Isolde takes your hand, solid for the first time in a century. \"Where does it go?\" she asks.\n\n\"I don't know,\" you say, and for once it is not a confession. It is an invitation." },
+  dominion:{ title:"The Throne of Death", text:
+    "The Pale Court was only a mouth. You are a bigger one.\n\n" +
+    "You drink them, every pale face, every stolen century, and the grey around you hardens into a throne. The souls you held do not scream. They wait, as they always have. You are very good at making them wait.\n\n" +
+    "Isolde stays at your side. She is warm, and she is lovely, and she has not spoken since you took the crown. You tell yourself she is happy. You tell yourself that often.\n\n" +
+    "Somewhere in Aurelith a child is born and a child is buried, and both of them belong to you now. The debt is paid. The debt is yours. It is simply that there is no one left to collect." },
+};
+
+const NEWGAME = "Another life. Another harvest. This time, perhaps, you will remember sooner. The echoes of what you chose follow you, and the dead are a little more willing to be counted.";
+
+root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME };
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+// BEYOND THE VEIL - world layer (Phase 2): save migration, Sanctuary, Spirit roster, Chronicle log. No DOM, no Core dependency.
+(function (root) {
+"use strict";
+
+const WORLD_VERSION = 1;
+
+// Sanctuary rooms. `cycle` = lowest cycle at which the room can be restored.
+const ROOMS = [
+  { id:"chamber",  name:"Warden's Chamber", desc:"Where Vael rests between harvests.",                cycle:1, cost:0 },
+  { id:"archive",  name:"Memory Archive",   desc:"Shelves of recovered memories.",                    cycle:2, cost:5 },
+  { id:"quarters", name:"Spirit Quarters",  desc:"A quiet place for the dead who choose to stay.",    cycle:2, cost:10 },
+  { id:"ritual",   name:"Ritual Chamber",   desc:"Circles of silver and salt.",                       cycle:3, cost:15 },
+  { id:"board",    name:"Expedition Board", desc:"Names pinned beside the roads beyond the Veil.",    cycle:3, cost:20 },
+  { id:"map",      name:"Region Map",       desc:"A map that redraws itself.",                        cycle:4, cost:30 },
+];
+const ROOM_BY_ID = {}; ROOMS.forEach(r => ROOM_BY_ID[r.id] = r);
+
+// Named spirits. Data model only in this milestone: stage 0 = unmet; dialogue and quests arrive later.
+const SPIRITS = [
+  { id:"morrow",  name:"Morrow",  title:"Keeper of Names", met:2, stages:4 },
+  { id:"isolde",  name:"Isolde",  title:"The Daughter",    met:3, stages:5 },
+  { id:"wick",    name:"Wick",    title:"Lamplighter",     met:2, stages:1, explorer:true },
+  { id:"ansel",   name:"Sister Ansel", title:"Pilgrim",    met:3, stages:1, explorer:true },
+];
+const SPIRIT_BY_ID = {}; SPIRITS.forEach(s => SPIRIT_BY_ID[s.id] = s);
+
+
+// ---- Regions and expeditions (Phase 2C). A spirit's journey is timed by wall clock, so it also runs while the game is closed.
+// unlock: { cycle } or { ending:true }. Spirits are never lost; a failed trip returns with a quarter of the reward.
+const REGION_INFO = {
+  cemetery:  { name:"Forgotten Cemetery", unlock:{ cycle:1 }, text:"Wandering's Field ends here, where the stones forget their own names." },
+  cathedral: { name:"Sunken Cathedral",   unlock:{ cycle:3 }, text:"A nave under black water. Bells still ring beneath it." },
+  ashen:     { name:"Ashen Kingdom",      unlock:{ cycle:4 }, text:"Aurelith's grey twin: every window lit, nobody home." },
+  hollow:    { name:"Hollow Forest",      unlock:{ cycle:5 }, text:"The trees remember being people. They are not kind about it." },
+  citadel:   { name:"Pale Citadel",       unlock:{ ending:true }, text:"The seat of the Pale Court. It opens only to those who have chosen." },
+};
+const EXPEDITIONS = [
+  { id:"gravewalk",  region:"cemetery",  name:"Walk the Old Graves",    mins:10, risk:0.10, reward:{ essence:1, shards:1 },
+    find:"Wick lit a lamp over a stone no one had visited in a century. The name beneath it was a baker's." },
+  { id:"crypt",      region:"cemetery",  name:"Open the Sealed Crypt",  mins:25, risk:0.20, reward:{ essence:2, fragments:1 },
+    find:"Behind the seal: a family, asleep in a ring of salt. Someone had been keeping them safe." },
+  { id:"nave",       region:"cathedral", name:"Wade the Drowned Nave",  mins:30, risk:0.20, reward:{ essence:2, shards:1, fragments:1 },
+    find:"The bells ring because something below is pulling the ropes. It is only lonely." },
+  { id:"belltower",  region:"cathedral", name:"Climb the Bell Tower",   mins:45, risk:0.30, reward:{ essence:3, fragments:2 },
+    find:"A ledger of sermons in a hand you know. Vael once preached here." },
+  { id:"ashroad",    region:"ashen",     name:"Follow the Ash Road",    mins:45, risk:0.30, reward:{ essence:3, shards:2 },
+    find:"Every house on the road has one chair pulled out from its table." },
+  { id:"heartwood",  region:"hollow",    name:"Seek the Heartwood",     mins:60, risk:0.35, reward:{ essence:4, shards:2, fragments:1 },
+    find:"At the centre, a tree with a door in it. Inside, a child's drawing of a man with a scythe, smiling." },
+  { id:"gate",       region:"citadel",   name:"Study the Citadel Gate", mins:60, risk:0.40, reward:{ essence:5, marks:1 },
+    find:"The gate is not locked. It is waiting to be asked." },
+];
+const EXP_BY_ID = {}; EXPEDITIONS.forEach(e => EXP_BY_ID[e.id] = e);
+
+const REGIONS = ["cemetery", "cathedral", "ashen", "hollow", "citadel"];
+
+function newWorld() {
+  return {
+    v:WORLD_VERSION,
+    rooms:{ chamber:true },          // id -> true when restored
+    spirits:{},                      // id -> { stage, bond }
+    regions:{ cemetery:true },       // id -> true when unlocked
+    chronicle:[],                    // [{ id, t }] append-only, ids deduplicated
+    expeditions:[],                  // active: [{ spirit, id, end }] (end = epoch ms)
+    explored:{},                     // expedition id -> times completed
+    boons:{},                        // boon id -> level (permanent, survive rebirth)
+    marks:0, shards:0, fragments:0,  // reserved Phase 2 resources (unused until their systems land)
+  };
+}
+
+// Validates and repairs a world object from any source (old save, import, tampering). Never throws.
+function sanitizeWorld(w) {
+  const N = newWorld();
+  if (!w || typeof w !== "object") return N;
+  const num = x => (typeof x === "number" && isFinite(x) && x >= 0) ? Math.floor(x) : 0;
+  const W = N;
+  W.marks = num(w.marks); W.shards = num(w.shards); W.fragments = num(w.fragments);
+  if (w.rooms && typeof w.rooms === "object") for (const id of Object.keys(w.rooms)) if (ROOM_BY_ID[id] && w.rooms[id]) W.rooms[id] = true;
+  W.rooms.chamber = true;
+  if (w.regions && typeof w.regions === "object") for (const id of REGIONS) if (w.regions[id]) W.regions[id] = true;
+  if (w.spirits && typeof w.spirits === "object") for (const id of Object.keys(w.spirits)) {
+    const def = SPIRIT_BY_ID[id], sp = w.spirits[id];
+    if (def && sp && typeof sp === "object") W.spirits[id] = { stage:Math.min(def.stages, num(sp.stage)), bond:num(sp.bond) };
+  }
+  if (Array.isArray(w.chronicle)) {
+    const seen = {};
+    for (const e of w.chronicle) if (e && typeof e.id === "string" && !seen[e.id]) { seen[e.id] = true; W.chronicle.push({ id:e.id, t:num(e.t) }); }
+  }
+  if (w.boons && typeof w.boons === "object") for (const b of BOONS) { const l = Math.min(b.costs.length, num(w.boons[b.id])); if (l) W.boons[b.id] = l; }
+  if (w.explored && typeof w.explored === "object") for (const id of Object.keys(w.explored)) if (EXP_BY_ID[id]) W.explored[id] = num(w.explored[id]);
+  if (Array.isArray(w.expeditions)) {
+    const busy = {};
+    for (const e of w.expeditions) {
+      if (!e || !EXP_BY_ID[e.id] || !SPIRIT_BY_ID[e.spirit] || !SPIRIT_BY_ID[e.spirit].explorer || busy[e.spirit]) continue;
+      busy[e.spirit] = true; W.expeditions.push({ spirit:e.spirit, id:e.id, end:num(e.end) });
+    }
+  }
+  return W;
+}
+
+// Save migration. Each step upgrades save version n -> n+1 and must be idempotent and non-destructive.
+const MIGRATIONS = {
+  2: d => { d.world = sanitizeWorld(d.world); d.v = 3; return d; },   // v2 (original / Phase 1) -> v3 (Phase 2 world layer)
+};
+function migrate(d, target) {
+  if (!d || typeof d !== "object") return d;
+  let v = Number(d.v) || 2;
+  if (v > target) return d;                  // newer than we know: leave untouched rather than damage it
+  while (v < target && MIGRATIONS[v]) { d = MIGRATIONS[v](d); v = d.v; }
+  d.world = sanitizeWorld(d.world);          // always repair, even for current-version saves
+  return d;
+}
+
+// ---- Sanctuary
+const roomUnlocked = (S, id) => !!(S.world && S.world.rooms[id]);
+function roomAvailable(S, id) { const r = ROOM_BY_ID[id]; return !!r && !roomUnlocked(S, id) && S.cycle >= r.cycle; }
+function restoreRoom(S, id) {
+  const r = ROOM_BY_ID[id];
+  if (!r || !roomAvailable(S, id) || S.essence < r.cost) return false;
+  S.essence -= r.cost; S.world.rooms[id] = true;
+  addChronicle(S, "room_" + id);
+  return true;
+}
+
+// ---- Spirits: a spirit is met automatically once the player reaches its cycle.
+function meetSpirits(S) {
+  const met = [];
+  for (const sp of SPIRITS) if (S.cycle >= sp.met && !S.world.spirits[sp.id]) { S.world.spirits[sp.id] = { stage:1, bond:0 }; addChronicle(S, "met_" + sp.id); met.push(sp.id); }
+  return met;
+}
+
+// ---- Chronicle
+function addChronicle(S, id) {
+  if (S.world.chronicle.some(e => e.id === id)) return false;
+  S.world.chronicle.push({ id, t:Math.floor((S.stats && S.stats.play) || 0) });
+  return true;
+}
+
+
+// ---- Spirit questlines (Phase 2B). A spirit's stage = completed quests + 1. Requirements read only plain save fields.
+// req: { t:"caught"|"lifetime"|"cycle"|"rooms", n:number }. reward: { essence, shards, marks }.
+const QUESTS = {
+  morrow: [
+    { id:"first_name", title:"The First Name", req:{ t:"caught", n:3 }, reward:{ essence:5 },
+      intro:"\"You gather the lost and never ask what they were called. Bring me three of them, Warden. Let me teach you to hear a name.\"",
+      outro:"Morrow bends over a candle stub and the flame gutters through three syllables you almost recognise. \"There. That was a woman who sang while she worked. You carried her and did not know.\"" },
+    { id:"unnamed_ledger", title:"The Ledger of the Unnamed", req:{ t:"lifetime", n:1e9 }, reward:{ essence:8, shards:1 },
+      intro:"\"The Court keeps a ledger of souls received. It has no column for names. Gather enough of the dead and the pages may start to bleed.\"",
+      outro:"A single line of ink crawls across Morrow's palm: a date, a place, a count. \"Ninety-one. In one night. Aurelith did not fall. It was emptied.\"" },
+    { id:"erased", title:"What the Court Erased", req:{ t:"cycle", n:4 }, reward:{ essence:12, marks:1 },
+      intro:"\"When you stand in the Pale Court's own halls, look for the names that are missing. They are the ones that matter.\"",
+      outro:"Morrow is quiet for a long time. \"Your name is not missing, Vael. It was never written. Someone chose you to forget.\"" },
+  ],
+  isolde: [
+    { id:"warm_hand", title:"A Warm Hand", req:{ t:"lifetime", n:1e12 }, reward:{ essence:6 },
+      intro:"She does not speak. She lifts her hand an inch from yours and waits, as if the distance were a thing you could cross.",
+      outro:"Her fingers are warm. You tell yourself it is a trick of the lantern light. You do not pull away." },
+    { id:"lullaby", title:"The Lullaby She Remembers", req:{ t:"rooms", n:3 }, reward:{ essence:8, shards:1 },
+      intro:"She hums three notes and stops. A house with more rooms, you think, might remember the rest.",
+      outro:"The Sanctuary answers her. A music box you never owned plays the tune to its end, and Isolde smiles as if she had heard it only once, long ago." },
+    { id:"refused", title:"What You Refused", req:{ t:"cycle", n:4 }, reward:{ essence:12, marks:1 },
+      intro:"\"You held on,\" she says. It is the first thing she has said. \"I was not afraid, Father. You were.\"",
+      outro:"You understand what the Veil bled for. It was never your duty that you failed. It was your letting go." },
+    { id:"threshold", title:"The Threshold", req:{ t:"cycle", n:5 }, reward:{ essence:20, marks:2 },
+      intro:"\"When the Veil opens, I will ask nothing of you. But I would like you to choose it knowing me.\"",
+      outro:"Isolde takes your hand and keeps it. The choice at the Veil is still yours, but you will not make it blind." },
+  ],
+};
+
+// Text for Chronicle entries created by the world layer.
+const CHRONICLE_TEXT = {
+  met_morrow:{ title:"Morrow, Keeper of Names", text:"A spirit has chosen to stay in the Sanctuary. He remembers names that the Court has been trying to burn." },
+  met_wick:{ title:"Wick, Lamplighter", text:"He carries a lamp that gives no heat. He says the dead walk better when they can see the ground." },
+  met_ansel:{ title:"Sister Ansel, Pilgrim", text:"She has walked every road beyond the Veil and says none of them were the one she meant to take." },
+  met_isolde:{ title:"Isolde", text:"She is warm and she is quiet. She stands where the light is thinnest, and she waits." },
+};
+for (const e of EXPEDITIONS) CHRONICLE_TEXT["exp_" + e.id] = { title:e.name, text:e.find };
+for (const id of REGIONS) CHRONICLE_TEXT["region_" + id] = { title:"Opened: " + REGION_INFO[id].name, text:REGION_INFO[id].text };
+for (const r of ROOMS) CHRONICLE_TEXT["room_" + r.id] = { title:"Restored: " + r.name, text:r.desc };
+for (const sp of Object.keys(QUESTS)) for (const q of QUESTS[sp]) CHRONICLE_TEXT["quest_" + sp + "_" + q.id] = { title:q.title, text:q.outro };
+
+function reqValue(S, t) {
+  switch (t) {
+    case "caught":   return (S.stats && S.stats.spirits) || 0;
+    case "lifetime": return S.lifetime || 0;
+    case "cycle":    return S.cycle || 1;
+    case "rooms":    return Object.keys(S.world.rooms).length;
+  }
+  return 0;
+}
+// Current quest for a spirit, or null when the spirit is unmet / finished.
+function currentQuest(S, id) {
+  const sp = S.world && S.world.spirits[id], list = QUESTS[id];
+  if (!sp || !list) return null;
+  return list[sp.stage - 1] || null;
+}
+function questProgress(S, id) {
+  const q = currentQuest(S, id); if (!q) return null;
+  const have = reqValue(S, q.req.t), need = q.req.n;
+  return { quest:q, have, need, ready:have >= need };
+}
+function completeQuest(S, id) {
+  const p = questProgress(S, id);
+  if (!p || !p.ready) return null;
+  const r = p.quest.reward || {};
+  S.essence += r.essence || 0; S.totalEssence += r.essence || 0;
+  S.world.shards += r.shards || 0; S.world.marks += r.marks || 0;
+  S.world.spirits[id].stage++; S.world.spirits[id].bond++;
+  addChronicle(S, "quest_" + id + "_" + p.quest.id);
+  return p.quest;
+}
+
+// ---- Expedition logic
+function regionOpen(S, id) {
+  const u = REGION_INFO[id] && REGION_INFO[id].unlock; if (!u) return false;
+  return (u.cycle ? S.cycle >= u.cycle : false) || (u.ending ? Object.keys(S.endings || {}).length > 0 : false);
+}
+function syncRegions(S) {
+  const opened = [];
+  for (const id of REGIONS) if (!S.world.regions[id] && regionOpen(S, id)) { S.world.regions[id] = true; addChronicle(S, "region_" + id); opened.push(id); }
+  return opened;
+}
+function sync(S) { meetSpirits(S); syncRegions(S); }   // called by core on rebirth and once per second
+
+const expeditionActive = (S, spiritId) => S.world.expeditions.find(e => e.spirit === spiritId) || null;
+const idleExplorers = S => SPIRITS.filter(sp => sp.explorer && S.world.spirits[sp.id] && !expeditionActive(S, sp.id));
+function availableExpeditions(S) {
+  if (!roomUnlocked(S, "board")) return [];
+  return EXPEDITIONS.filter(e => S.world.regions[e.region]);
+}
+function startExpedition(S, expId, spiritId, now) {
+  now = now == null ? Date.now() : now;
+  const e = EXP_BY_ID[expId], sp = SPIRIT_BY_ID[spiritId];
+  if (!e || !sp || !sp.explorer || !S.world.spirits[spiritId] || expeditionActive(S, spiritId)) return false;
+  if (!availableExpeditions(S).includes(e)) return false;
+  S.world.expeditions.push({ spirit:spiritId, id:expId, end:now + e.mins * 60000 });
+  return true;
+}
+const expeditionLeft = (S, spiritId, now) => { const a = expeditionActive(S, spiritId); return a ? Math.max(0, (a.end - (now == null ? Date.now() : now)) / 1000) : 0; };
+// Resolves a finished expedition. rng is injectable for tests.
+function claimExpedition(S, spiritId, now, rng) {
+  now = now == null ? Date.now() : now; rng = rng || Math.random;
+  const a = expeditionActive(S, spiritId);
+  if (!a || a.end > now) return null;
+  const e = EXP_BY_ID[a.id], ok = rng() >= e.risk, k = ok ? 1 : 0.25;
+  const gain = { essence:0, shards:0, fragments:0, marks:0 };
+  for (const key of Object.keys(e.reward)) gain[key] = ok ? e.reward[key] : Math.floor(e.reward[key] * k);
+  S.essence += gain.essence; S.totalEssence += gain.essence;
+  S.world.shards += gain.shards; S.world.fragments += gain.fragments; S.world.marks += gain.marks;
+  S.world.expeditions = S.world.expeditions.filter(x => x !== a);
+  S.world.explored[e.id] = (S.world.explored[e.id] || 0) + 1;
+  const first = ok && addChronicle(S, "exp_" + e.id);
+  return { exp:e, spirit:SPIRIT_BY_ID[spiritId], success:ok, gain, first };
+}
+
+// ---- Sanctuary boons (Phase 2D): permanent upgrades bought with the Phase 2 resources.
+const RES_LABEL = { shards:"Shards", fragments:"Fragments", marks:"Marks" };
+const BOONS = [
+  { id:"names",   name:"Whispered Names",  res:"shards",    costs:[2, 3, 4, 5, 6], desc:"+4% souls/sec per level" },
+  { id:"lantern", name:"Vigil Lanterns",   res:"fragments", costs:[2, 3, 4, 5],    desc:"+1h offline harvest per level" },
+  { id:"seal",    name:"The Warden's Seal", res:"marks",    costs:[1, 2, 3],       desc:"+10% Essence from rebirth per level" },
+];
+const BOON_BY_ID = {}; BOONS.forEach(b => BOON_BY_ID[b.id] = b);
+const boonLevel = (S, id) => (S.world && S.world.boons && S.world.boons[id]) || 0;
+function boonCost(S, id) { const b = BOON_BY_ID[id], l = boonLevel(S, id); return b && l < b.costs.length ? b.costs[l] : null; }
+function buyBoon(S, id) {
+  const b = BOON_BY_ID[id], c = boonCost(S, id);
+  if (!b || c == null || S.world[b.res] < c) return false;
+  S.world[b.res] -= c; S.world.boons[id] = boonLevel(S, id) + 1;
+  return true;
+}
+
+root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
+if (typeof module !== "undefined" && module.exports) module.exports = root.World;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+// BEYOND THE VEIL - core logic (no DOM). Works in the browser and in Node (for simulation).
+(function (root) {
+"use strict";
+
+const SAVE_VERSION = 3;
+const W = (typeof World !== "undefined") ? World : require("./world.js");
+const GROWTH = 1.15;
+
+// ---------------------------------------------------------------- data
+const GENS = [
+  { id:"wisp",    name:"Wandering Wisp",   plural:"Wisps",    short:"Wisp",    desc:"Drifts toward the dying",       base:15,     sps:0.1,    minCycle:1 },
+  { id:"acolyte", name:"Grave Acolyte",    plural:"Acolytes", short:"Acolyte", desc:"Whispers over fresh graves",    base:100,    sps:1,      minCycle:1 },
+  { id:"ghoul",   name:"Ghoul Gatherer",   plural:"Ghouls",   short:"Ghoul",   desc:"Drags the dead to your feet",   base:1100,   sps:8,      minCycle:1 },
+  { id:"wraith",  name:"Wraith Collector", plural:"Wraiths",  short:"Wraith",  desc:"Pulls souls through the veil",  base:12000,  sps:47,     minCycle:1 },
+  { id:"reaper",  name:"Lesser Reaper",    plural:"Reapers",  short:"Reaper",  desc:"A colleague. He never speaks",  base:130000, sps:260,    minCycle:1 },
+  { id:"portal",  name:"Soul Portal",      plural:"Portals",  short:"Portal",  desc:"A gate that only opens inward", base:1.4e6,  sps:1400,   minCycle:1 },
+  { id:"maw",     name:"Abyssal Maw",      plural:"Maws",     short:"Maw",     desc:"Devours whole villages",        base:2e7,    sps:7800,   minCycle:1 },
+  { id:"seraph",  name:"Fallen Seraph",    plural:"Seraphs",  short:"Seraph",  desc:"Mourns while it harvests",      base:3.3e8,  sps:44000,  minCycle:2 },
+  { id:"throne",  name:"Throne of Bones",  plural:"Thrones",  short:"Throne",  desc:"The dead kneel on their own",   base:5.1e9,  sps:260000, minCycle:3 },
+  { id:"choir",   name:"Void Choir",       plural:"Choirs",   short:"Choir",   desc:"Sings souls out of the world",  base:7.5e10, sps:1.6e6,  minCycle:4 },
+];
+const GEN_BY_ID = {}; GENS.forEach(g => GEN_BY_ID[g.id] = g);
+
+// goal = souls gathered within a single life needed to end that cycle
+const CYCLES = [
+  null,
+  { n:1, name:"The Debt",        goal:6e4 },
+  { n:2, name:"The Ledger",      goal:5e10 },
+  { n:3, name:"The Hollow Tide", goal:4e13 },
+  { n:4, name:"The Pale Court",  goal:5e15 },
+  { n:5, name:"The Veil",        goal:1e17 },
+];
+const FINAL_CYCLE = 5;
+const FRAGMENT_AT = [0.4, 0.65, 0.88]; // fraction of log-progress toward the goal
+
+const MILESTONES = [25, 50, 100, 150, 200, 250, 300, 400, 500]; // each doubles that reaper
+const UNLOCK = { relics: 2, spirits: 2, rituals: 3, automation: 4 };
+
+const MEMORIES = [
+  { id:"hunger",   name:"Echo of Hunger",      desc:"+25% souls/sec per level",                     max:10, base:2,  grow:1.5,  req:2 },
+  { id:"grip",     name:"Iron Grip",           desc:"Reaping power x1.5 per level",                 max:8,  base:1,  grow:1.6,  req:2 },
+  { id:"siphon",   name:"Soul Siphon",         desc:"Each reap also grants +1% of souls/sec per level", max:10, base:3, grow:1.45, req:2 },
+  { id:"dowry",    name:"Dowry of the Dead",   desc:"Begin each life with a pile of souls",         max:5,  base:2,  grow:2.3,  req:2 },
+  { id:"thrift",   name:"Thrift of the Grave", desc:"Reapers cost 3% less per level",               max:10, base:3,  grow:1.5,  req:2 },
+  { id:"vigil",    name:"Long Vigil",          desc:"+2h offline harvest per level (base 4h)",      max:6,  base:2,  grow:1.7,  req:2 },
+  { id:"dream",    name:"Restless Dreams",     desc:"+10% offline efficiency per level (base 50%)", max:5,  base:2,  grow:1.8,  req:2 },
+  { id:"debt",     name:"Eternal Debt",        desc:"All production x1.15 per level",               max:10, base:6,  grow:1.75, req:2 },
+  { id:"veil",     name:"Veilsight",           desc:"+10% Essence from each rebirth per level",     max:8,  base:4,  grow:1.6,  req:2 },
+  { id:"lure",     name:"Lure of the Lost",    desc:"Spirits come 15% sooner and linger longer",    max:5,  base:4,  grow:1.7,  req:2 },
+  { id:"cadence",  name:"Ritual Cadence",      desc:"Ritual cooldowns -8% per level",               max:6,  base:5,  grow:1.7,  req:3 },
+  { id:"servant",  name:"Hollow Servants",     desc:"Unlocks auto-buying reapers",                  max:1,  base:12, grow:1,    req:4 },
+  { id:"servant2", name:"Tireless Servants",   desc:"Servants act faster",                          max:3,  base:15, grow:2,    req:4 },
+];
+const MEM_BY_ID = {}; MEMORIES.forEach(m => MEM_BY_ID[m.id] = m);
+const DOWRY = [100, 2500, 5e4, 1e6, 2e7];
+
+const RITUALS = [
+  { id:"bloodtide", name:"Bloodtide",    desc:"Souls/sec x7 for 30s",              unlock:3, cd:300,  dur:30, type:"sps",   mult:7 },
+  { id:"reaping",   name:"Reaping Hour", desc:"Reaping power x25 for 20s",         unlock:3, cd:180,  dur:20, type:"click", mult:25 },
+  { id:"communion", name:"Communion",    desc:"Instantly gain 10 minutes of souls", unlock:4, cd:1800, instant:600 },
+];
+
+// relics: one-time upgrades, reset on rebirth
+const RELICS = [];
+const TIER = [
+  { req:5,  cost:20,    name:"Charm" },
+  { req:25, cost:800,   name:"Sigil" },
+  { req:60, cost:30000, name:"Crown" },
+];
+GENS.forEach(g => TIER.forEach((t, i) => RELICS.push({
+  id:`r_${g.id}_${i}`, name:`${g.short}'s ${t.name}`, desc:`${g.plural} produce x2`,
+  cost:g.base * t.cost, gen:g.id, req:t.req, mult:2, cycle:Math.max(2, g.minCycle),
+})));
+[[5, 200], [15, 5000], [30, 150000]].forEach(([req, cost], i) => RELICS.push({
+  id:`r_click_${i}`, name:["Whetstone", "Bone Handle", "Midnight Edge"][i], desc:"Reaping power x2",
+  cost, click:true, req, mult:2, cycle:2,
+}));
+["Candle of Mourning", "Tarnished Locket", "Black Rosary", "Mourner's Veil", "Bone Chime", "Crown of Ash"].forEach((name, i) => RELICS.push({
+  id:`r_global_${i}`, name, desc:"All production x1.1", cost:1e4 * Math.pow(40, i), global:true, mult:1.1, cycle:2,
+}));
+const RELIC_BY_ID = {}; RELICS.forEach(r => RELIC_BY_ID[r.id] = r);
+const RELICS_BY_GEN = {}; GENS.forEach(g => RELICS_BY_GEN[g.id] = RELICS.filter(r => r.gen === g.id));
+
+const ENDINGS = ["redemption", "liberation", "dominion"];
+
+const ACH = [
+  { id:"a_reap1",   name:"First Harvest",     desc:"Reap a soul",                   check:S => S.clicks >= 1 },
+  { id:"a_reap100", name:"Calloused Hands",   desc:"Reap 100 times",                check:S => S.clicks >= 100 },
+  { id:"a_reap2k",  name:"Tireless Wrist",    desc:"Reap 2,000 times",              check:S => S.clicks >= 2000 },
+  { id:"a_k",       name:"A Thousand Whispers", desc:"Gather 1,000 souls",          check:S => S.lifetime >= 1e3 },
+  { id:"a_m",       name:"A Million Names",   desc:"Gather 1 million souls",        check:S => S.lifetime >= 1e6 },
+  { id:"a_b",       name:"Nations of Dust",   desc:"Gather 1 billion souls",        check:S => S.lifetime >= 1e9 },
+  { id:"a_t",       name:"Epochs Emptied",    desc:"Gather 1 trillion souls",       check:S => S.lifetime >= 1e12 },
+  { id:"a_qa",      name:"Beyond Counting",   desc:"Gather 1 quadrillion souls",    check:S => S.lifetime >= 1e15 },
+  { id:"a_wisp",    name:"Wisp Cloud",        desc:"Own 50 Wandering Wisps",        check:S => (S.owned.wisp || 0) >= 50 },
+  { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
+  { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
+  { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
+  { id:"a_c3",      name:"Tide Turner",       desc:"Begin Cycle III",               check:S => S.cycle >= 3 },
+  { id:"a_c4",      name:"Court Summoned",    desc:"Begin Cycle IV",                check:S => S.cycle >= 4 },
+  { id:"a_c5",      name:"At the Veil",       desc:"Begin Cycle V",                 check:S => S.cycle >= 5 },
+  { id:"a_end1",    name:"A Choice Made",     desc:"Reach any ending",              check:S => Object.keys(S.endings).length >= 1 },
+  { id:"a_end3",    name:"Every Path Walked", desc:"Reach all three endings",       check:S => Object.keys(S.endings).length >= 3 },
+];
+const ACH_BONUS = 0.02;
+
+// ---------------------------------------------------------------- state
+function newState() {
+  return {
+    v:SAVE_VERSION, cycle:1,
+    souls:0, run:0, lifetime:0, clicks:0, clickLevel:0,
+    owned:{}, relics:{},
+    essence:0, totalEssence:0, memories:{},
+    rituals:{}, buffs:[], spirit:null, nextSpirit:0,
+    autoOn:false,
+    seen:{}, endings:{}, ngPlus:0, achievements:{},
+    finale:{ ready:false, chosen:null },
+    stats:{ ascensions:0, spirits:0, play:0 },
+    skipStory:false,
+    world:W.newWorld(),
+    lastSave:Date.now(),
+    queue:[],
+  };
+}
+
+function serialize(S) {
+  return JSON.stringify(S, (k, v) => (k === "queue" || k[0] === "_") ? undefined : v);
+}
+function deserialize(str) {
+  const d = W.migrate(JSON.parse(str), SAVE_VERSION);
+  const S = Object.assign(newState(), d);
+  S.v = SAVE_VERSION;
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0 }, d.stats);
+  S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
+  ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
+  S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
+  S.queue = [];
+  return S;
+}
+
+const emit = (S, e) => S.queue.push(e);
+const memLevel = (S, id) => S.memories[id] || 0;
+const endingsSeen = S => Object.keys(S.endings).length;
+const achCount = S => Object.keys(S.achievements).length;
+const goal = S => CYCLES[Math.min(S.cycle, FINAL_CYCLE)].goal;
+const progress = S => Math.max(0, Math.min(1, Math.log(S.run + 1) / Math.log(goal(S))));
+
+function unlocked(S, feature) {
+  if (feature === "automation") return S.cycle >= UNLOCK.automation && memLevel(S, "servant") > 0;
+  return S.cycle >= UNLOCK[feature];
+}
+
+// ---------------------------------------------------------------- multipliers
+function relicMult(S, test) {
+  let m = 1;
+  for (const r of RELICS) if (S.relics[r.id] && test(r)) m *= r.mult;
+  return m;
+}
+function buffMult(S, type, now) {
+  let m = 1;
+  for (const b of S.buffs) if (b.type === type && b.until > now) m *= b.mult;
+  return m;
+}
+function globalMult(S) {
+  let m = 1 + S.totalEssence * 0.03;
+  m *= Math.pow(2, S.cycle - 1);
+  m *= 1 + 0.25 * memLevel(S, "hunger");
+  m *= Math.pow(1.15, memLevel(S, "debt"));
+  m *= 1 + ACH_BONUS * achCount(S);
+  m *= 1 + 0.5 * endingsSeen(S);
+  m *= relicMult(S, r => r.global);
+  m *= 1 + 0.04 * W.boonLevel(S, "names");
+  return m;
+}
+function genMult(S, g) {
+  let m = 1;
+  const n = S.owned[g.id] || 0;
+  for (const t of MILESTONES) if (n >= t) m *= 2;
+  for (const r of RELICS_BY_GEN[g.id]) if (S.relics[r.id]) m *= r.mult;
+  return m;
+}
+function spsBase(S) {
+  let t = 0;
+  for (const g of GENS) { const n = S.owned[g.id] || 0; if (n) t += g.sps * n * genMult(S, g); }
+  return t * globalMult(S);
+}
+function sps(S, now) { return spsBase(S) * buffMult(S, "sps", now == null ? Date.now() : now); }
+function clickPower(S, now) {
+  now = now == null ? Date.now() : now;
+  const base = (1 + S.clickLevel) * Math.pow(1.5, memLevel(S, "grip")) * relicMult(S, r => r.click)
+             * globalMult(S) * buffMult(S, "click", now);
+  return base + sps(S, now) * 0.01 * memLevel(S, "siphon");
+}
+
+// ---------------------------------------------------------------- buying
+const genCost = (S, g, n) => Math.ceil(g.base * Math.pow(GROWTH, n == null ? (S.owned[g.id] || 0) : n) * Math.pow(0.97, memLevel(S, "thrift")));
+const clickCost = S => Math.ceil(25 * Math.pow(1.6, S.clickLevel));
+const genVisible = (S, g) => g.minCycle <= S.cycle && ((S.owned[g.id] || 0) > 0 || S.run >= g.base * 0.4);
+
+function addSouls(S, n) { S.souls += n; S.lifetime += n; S.run += n; }
+
+function buyGen(S, id) {
+  const g = GEN_BY_ID[id];
+  if (!g || g.minCycle > S.cycle) return false;
+  const c = genCost(S, g);
+  if (S.souls < c) return false;
+  S.souls -= c; S.owned[id] = (S.owned[id] || 0) + 1;
+  return true;
+}
+function buyGenMany(S, id, qty) {
+  let k = 0;
+  while ((qty === "max" || k < qty) && buyGen(S, id)) k++;
+  return k;
+}
+function buyClick(S) {
+  const c = clickCost(S);
+  if (S.souls < c) return false;
+  S.souls -= c; S.clickLevel++;
+  return true;
+}
+function relicVisible(S, r) {
+  if (!unlocked(S, "relics") || S.relics[r.id] || r.cycle > S.cycle) return false;
+  if (r.gen) return (S.owned[r.gen] || 0) >= r.req;
+  if (r.click) return S.clickLevel >= r.req;
+  return S.run >= r.cost * 0.25;
+}
+function buyRelic(S, id) {
+  const r = RELIC_BY_ID[id];
+  if (!r || !relicVisible(S, r) || S.souls < r.cost) return false;
+  S.souls -= r.cost; S.relics[id] = true;
+  return true;
+}
+
+const memCost = (S, m) => Math.ceil(m.base * Math.pow(m.grow, memLevel(S, m.id)));
+const memAvailable = (S, m) => S.cycle >= m.req;
+function buyMemory(S, id) {
+  const m = MEM_BY_ID[id];
+  if (!m || !memAvailable(S, m) || memLevel(S, id) >= m.max) return false;
+  const c = memCost(S, m);
+  if (S.essence < c) return false;
+  S.essence -= c; S.memories[id] = memLevel(S, id) + 1;
+  return true;
+}
+
+// ---------------------------------------------------------------- active play
+function reap(S, now) {
+  const p = clickPower(S, now);
+  addSouls(S, p); S.clicks++;
+  return p;
+}
+function ritualCd(S, r) { return r.cd * Math.pow(0.92, memLevel(S, "cadence")); }
+function ritualLeft(S, r, now) { return Math.max(0, ((S.rituals[r.id] || 0) - now) / 1000); }
+function ritualReady(S, r, now) { return S.cycle >= r.unlock && ritualLeft(S, r, now) <= 0; }
+function useRitual(S, id, now) {
+  const r = RITUALS.find(x => x.id === id);
+  if (!r || !ritualReady(S, r, now)) return false;
+  if (r.instant) addSouls(S, sps(S, now) * r.instant);
+  else { S.buffs = S.buffs.filter(b => b.id !== r.id); S.buffs.push({ id:r.id, type:r.type, mult:r.mult, until:now + r.dur * 1000 }); }
+  S.rituals[id] = now + ritualCd(S, r) * 1000;
+  return true;
+}
+
+const spiritInterval = S => (90 + Math.random() * 150) * 1000 * Math.pow(0.85, memLevel(S, "lure"));
+function tickSpirit(S, now) {
+  if (!unlocked(S, "spirits")) return;
+  if (S.spirit && now > S.spirit.until) { S.spirit = null; S.nextSpirit = now + spiritInterval(S); }
+  if (!S.spirit) {
+    if (!S.nextSpirit) S.nextSpirit = now + spiritInterval(S);
+    else if (now >= S.nextSpirit) {
+      S.spirit = { x:8 + Math.random() * 80, y:12 + Math.random() * 50, until:now + (13 + 3 * memLevel(S, "lure")) * 1000 };
+    }
+  }
+}
+function catchSpirit(S, now) {
+  if (!S.spirit) return null;
+  const r = Math.random(), rate = sps(S, now);
+  let res;
+  if (r < 0.5) { const g = rate * (120 + Math.random() * 180) + 13; addSouls(S, g); res = { kind:"souls", amount:g }; }
+  else if (r < 0.9) { S.buffs = S.buffs.filter(b => b.id !== "spirit_sps"); S.buffs.push({ id:"spirit_sps", type:"sps", mult:7, until:now + 30000 }); res = { kind:"frenzy" }; }
+  else { S.buffs = S.buffs.filter(b => b.id !== "spirit_click"); S.buffs.push({ id:"spirit_click", type:"click", mult:20, until:now + 15000 }); res = { kind:"whispers" }; }
+  S.spirit = null; S.nextSpirit = now + spiritInterval(S); S.stats.spirits++;
+  return res;
+}
+
+function autoBuy(S) {
+  let bought = 0;
+  while (bought < 10) {
+    let best = null, bestScore = 0;
+    for (const g of GENS) {
+      if (g.minCycle > S.cycle) continue;
+      const c = genCost(S, g);
+      if (c > S.souls) continue;
+      const score = g.sps * genMult(S, g) / c;
+      if (score > bestScore) { bestScore = score; best = g; }
+    }
+    if (!best || !buyGen(S, best.id)) break;
+    bought++;
+  }
+  return bought;
+}
+
+// ---------------------------------------------------------------- rebirth & endings
+const canAscend = S => S.cycle < FINAL_CYCLE && S.run >= goal(S);
+const essenceGain = S => Math.floor(20 * Math.sqrt(S.run / goal(S)) * (1 + 0.1 * memLevel(S, "veil") + 0.1 * W.boonLevel(S, "seal")));
+const startSouls = S => { const l = memLevel(S, "dowry"); return l ? DOWRY[l - 1] : 0; };
+
+function resetRun(S) {
+  S.souls = startSouls(S); S.run = 0; S.clickLevel = 0;
+  S.owned = {}; S.relics = {}; S.buffs = []; S.rituals = {};
+  S.spirit = null; S.nextSpirit = 0;
+}
+function ascend(S) {
+  if (!canAscend(S)) return null;
+  const gain = essenceGain(S);
+  S.essence += gain; S.totalEssence += gain;
+  S.cycle++; S.stats.ascensions++;
+  resetRun(S);
+  W.sync(S);
+  return gain;
+}
+function chooseEnding(S, id) {
+  if (!S.finale.ready || ENDINGS.indexOf(id) < 0) return false;
+  S.endings[id] = true; S.finale.chosen = id;
+  emit(S, { type:"ending", id });
+  checkAchievements(S);
+  return true;
+}
+function newGamePlus(S) {
+  const N = newState();
+  N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
+  N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play };
+  N.lifetime = S.lifetime; N.clicks = S.clicks;
+  N.world = S.world;
+  return N;
+}
+
+// ---------------------------------------------------------------- progress checks
+function checkAchievements(S) {
+  for (const a of ACH) {
+    if (!S.achievements[a.id] && a.check(S)) { S.achievements[a.id] = true; emit(S, { type:"ach", id:a.id }); }
+  }
+}
+function checkStory(S) {
+  const ck = "c" + S.cycle;
+  if (!S.seen[ck]) { S.seen[ck] = true; emit(S, { type:"story", key:ck }); }
+  const p = progress(S);
+  FRAGMENT_AT.forEach((th, i) => {
+    const k = `f${S.cycle}_${i}`;
+    if (p >= th && !S.seen[k]) { S.seen[k] = true; emit(S, { type:"story", key:k }); }
+  });
+  if (S.cycle === FINAL_CYCLE && S.run >= goal(S) && !S.finale.ready) {
+    S.finale.ready = true; emit(S, { type:"finale" });
+  }
+}
+
+function tick(S, dt, now) {
+  now = now == null ? Date.now() : now;
+  S.stats.play += dt;
+  if (S.buffs.length) S.buffs = S.buffs.filter(b => b.until > now);
+  addSouls(S, sps(S, now) * dt);
+  tickSpirit(S, now);
+  if (unlocked(S, "automation") && S.autoOn) {
+    S._auto = (S._auto || 0) + dt;
+    const every = 6 - 1.5 * memLevel(S, "servant2");
+    if (S._auto >= every) { S._auto = 0; autoBuy(S); }
+  }
+  S._t = (S._t || 0) + dt;
+  if (S._t >= 1) { S._t = 0; W.sync(S); checkStory(S); checkAchievements(S); }
+}
+
+function offline(S, now) {
+  const away = Math.max(0, (now - S.lastSave) / 1000);
+  const cap = (4 + 2 * memLevel(S, "vigil") + W.boonLevel(S, "lantern")) * 3600;
+  const rate = Math.min(1, 0.5 + 0.1 * memLevel(S, "dream"));
+  const t = Math.min(away, cap);
+  const gained = spsBase(S) * t * rate;
+  if (away > 30 && gained > 0) addSouls(S, gained);
+  return { away, gained: away > 30 ? gained : 0 };
+}
+
+// ---------------------------------------------------------------- formatting
+const SUFFIX = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+function fmt(n) {
+  if (!isFinite(n)) return "inf";
+  if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
+  if (n >= 1e36) return n.toExponential(2).replace("e+", "e");
+  const tier = Math.floor(Math.log10(n) / 3);
+  return (n / Math.pow(1000, tier)).toFixed(2) + SUFFIX[tier];
+}
+function fmtTime(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`;
+}
+
+const API = {
+  SAVE_VERSION, GENS, GEN_BY_ID, CYCLES, FINAL_CYCLE, MEMORIES, MEM_BY_ID, RITUALS, RELICS, ENDINGS, ACH, MILESTONES, UNLOCK, FRAGMENT_AT,
+  newState, serialize, deserialize, offline, World:W,
+  memLevel, endingsSeen, achCount, goal, progress, unlocked,
+  globalMult, genMult, sps, spsBase, clickPower,
+  genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
+  relicVisible, buyRelic, memCost, memAvailable, buyMemory,
+  reap, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
+  tick, checkStory, checkAchievements, fmt, fmtTime,
+};
+if (typeof module !== "undefined" && module.exports) module.exports = API;
+else root.Core = API;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+// BEYOND THE VEIL - UI
+(function () {
+"use strict";
+const C = Core, ST = Story;
+const $ = id => document.getElementById(id);
+const KEY = "soulHarvest_v2";
+const R = ST.ROMAN;
+
+// ------------------------------------------------------------ state
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const st = C.deserialize(raw);
+      st._offline = C.offline(st, Date.now());
+      return st;
+    }
+  } catch (e) { /* fall through to a fresh game */ }
+  return C.newState();
+}
+let S = loadGame();
+let pickSpirit = null;
+let tab = "reapers", qty = 1, lastHtml = "", lastTab = "";
+
+function save() {
+  S.lastSave = Date.now();
+  try { localStorage.setItem(KEY, C.serialize(S)); return true; } catch (e) { return false; }
+}
+
+// ------------------------------------------------------------ log / toast / modal
+const logLines = [];
+function log(msg, cls) {
+  logLines.unshift(`<div class="${cls || ""}">&gt; ${msg}</div>`);
+  logLines.length = Math.min(logLines.length, 4);
+  $("log").innerHTML = logLines.join("");
+}
+function toast(msg, cls) {
+  const t = document.createElement("div");
+  t.className = "toast " + (cls || ""); t.textContent = msg;
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), cls === "story" ? 9000 : 5000);
+}
+const modalQueue = []; let modalOpen = false;
+function showModal(m) { modalQueue.push(m); if (!modalOpen) nextModal(); }
+function nextModal() {
+  const m = modalQueue.shift();
+  if (!m) { modalOpen = false; $("modal").hidden = true; return; }
+  modalOpen = true; $("modal").hidden = false;
+  $("mkicker").textContent = m.kicker || "";
+  $("mtitle").textContent = m.title || "";
+  $("mtext").textContent = m.text || "";
+  const b = $("mbtns"); b.innerHTML = "";
+  (m.buttons || [{ label:"Continue" }]).forEach(btn => {
+    const el = document.createElement("button");
+    el.innerHTML = btn.label + (btn.sub ? `<small>${btn.sub}</small>` : "");
+    el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep) nextModal(); };
+    b.appendChild(el);
+  });
+}
+
+// ------------------------------------------------------------ story hooks
+function showChapter(n) {
+  const ch = ST.CHAPTERS[n];
+  log(`Cycle ${R[n]}: ${ch.title}`, "story");
+  if (S.skipStory) return;
+  showModal({ kicker:`Cycle ${R[n]}`, title:ch.title, text:ch.text });
+}
+function showFinale() {
+  const f = ST.FINALE;
+  const buttons = C.ENDINGS.map(id => ({
+    label:f.choices[id].label, sub:f.choices[id].sub,
+    fn:() => C.chooseEnding(S, id),
+  }));
+  buttons.push({ label:"Not yet" });
+  showModal({ kicker:"Cycle V", title:f.title, text:f.text, buttons });
+}
+function showEnding(id) {
+  const e = ST.ENDINGS[id];
+  const seen = C.endingsSeen(S);
+  showModal({
+    kicker:`Ending ${seen} of 3`, title:e.title, text:e.text + (seen < 3 ? "" : "\n\nYou have walked every path."),
+    buttons:[
+      { label:"Begin New Game+", sub:"Start over. Each ending you have seen grants +50% to everything.", fn:newGamePlus },
+      { label:"Remain in the Veil", sub:"Keep playing. You can return and choose differently." },
+    ],
+  });
+}
+function handle(e) {
+  if (e.type === "ach") {
+    const a = C.ACH.find(x => x.id === e.id);
+    toast(`Trophy: ${a.name}`);
+  } else if (e.type === "story") {
+    if (e.key[0] === "c") showChapter(parseInt(e.key.slice(1), 10));
+    else {
+      const [c, i] = e.key.slice(1).split("_").map(Number);
+      const text = ST.FRAGMENTS[c][i];
+      log(text, "story");
+      if (!S.skipStory) toast(text, "story");
+    }
+  } else if (e.type === "finale") {
+    log("The Veil is within reach.", "story"); showFinale();
+  } else if (e.type === "ending") {
+    showEnding(e.id);
+  }
+}
+function drain() { while (S.queue.length) handle(S.queue.shift()); }
+
+// ------------------------------------------------------------ actions
+function flash() { const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
+
+function ascend() {
+  if (!C.canAscend(S)) return;
+  const gain = C.essenceGain(S);
+  if (!confirm(`Be reborn? Your souls, reapers and relics are lost. You gain ${gain} Essence and a lasting multiplier.`)) return;
+  C.ascend(S);
+  flash(); parts.length = 0;
+  log(`You are reborn. +${gain} Essence.`);
+  save(); drain();
+}
+function newGamePlus() {
+  S = C.newGamePlus(S);
+  flash(); parts.length = 0; lastHtml = ""; tab = "reapers";
+  log(ST.NEWGAME, "story"); toast("New Game+ begun.");
+  save();
+}
+function bulkCost(g, q) {
+  const n0 = S.owned[g.id] || 0; let total = 0, k = 0, budget = S.souls;
+  if (q === "max") {
+    for (; k < 2000; k++) { const c = C.genCost(S, g, n0 + k); if (total + c > budget) break; total += c; }
+    return { k, total };
+  }
+  for (; k < q; k++) total += C.genCost(S, g, n0 + k);
+  return { k:q, total };
+}
+function exportSave() {
+  const s = btoa(unescape(encodeURIComponent(C.serialize(S))));
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => toast("Save copied to clipboard."), () => prompt("Copy your save:", s));
+  else prompt("Copy your save:", s);
+}
+function importSave() {
+  const s = prompt("Paste your save:");
+  if (!s) return;
+  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; save(); toast("Save loaded."); }
+  catch (e) { toast("That save could not be read."); }
+}
+
+function act(el) {
+  const a = el.dataset.act, id = el.dataset.id, now = Date.now();
+  switch (a) {
+    case "gen": {
+      const g = C.GEN_BY_ID[id];
+      const q = qty === "max" ? "max" : qty;
+      if (q === "max") C.buyGenMany(S, id, "max");
+      else if (S.souls >= bulkCost(g, q).total) C.buyGenMany(S, id, q);
+      break;
+    }
+    case "click": C.buyClick(S); break;
+    case "relic": C.buyRelic(S, id); break;
+    case "mem": C.buyMemory(S, id); break;
+    case "room": C.World.restoreRoom(S, id); break;
+    case "boon": C.World.buyBoon(S, id); break;
+    case "pick": pickSpirit = id; break;
+    case "send": { const sp = C.World.idleExplorers(S).find(x => x.id === pickSpirit) || C.World.idleExplorers(S)[0]; if (sp && C.World.startExpedition(S, id, sp.id, now)) { log(`${sp.name} departs: ${C.World.EXP_BY_ID[id].name}.`); save(); } break; }
+    case "claim": { const r = C.World.claimExpedition(S, id, now); if (r) { const g = Object.entries(r.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing"; log(`${r.spirit.name} returns (${r.success ? "success" : "shaken"}): ${g}`, "story"); save(); showModal({ kicker:`${r.spirit.name}, ${r.spirit.title}`, title:r.exp.name, text:(r.success ? r.exp.find : `${r.spirit.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` }); } break; }
+    case "quest": { const q = C.World.completeQuest(S, id); if (q) { const sp = C.World.SPIRIT_BY_ID[id]; log(`${sp.name}: ${q.title}`, "story"); save(); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); } break; }
+    case "ritual": C.useRitual(S, id, now); break;
+    case "qty": qty = el.dataset.q === "max" ? "max" : parseInt(el.dataset.q, 10); break;
+    case "auto": S.autoOn = !S.autoOn; break;
+    case "save": toast(save() ? "Saved." : "Could not save (storage blocked?)."); break;
+    case "export": exportSave(); break;
+    case "import": importSave(); break;
+    case "skip": S.skipStory = !S.skipStory; break;
+    case "ngplus": if (confirm("Begin New Game+? Everything resets except your endings, trophies and Sanctuary.")) newGamePlus(); break;
+    case "reset": if (confirm("Delete ALL progress, including endings?")) { localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; } break;
+  }
+  renderTab(true); renderTop();
+}
+
+// ------------------------------------------------------------ tab content
+const TABS = [
+  { id:"reapers",   label:"Harvesters",   open:() => true },
+  { id:"relics",    label:"Relics",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
+  { id:"memories",  label:"Memories",  open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
+  { id:"rituals",   label:"Rituals",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
+  { id:"sanctuary", label:"Sanctuary", open:() => true },
+  { id:"chronicle", label:"Chronicle", open:() => true },
+  { id:"trophies",  label:"Legacies",  open:() => true },
+  { id:"menu",      label:"Settings",      open:() => true },
+];
+
+function reapersHtml() {
+  let h = `<div class="qty">${[1, 10, 100, "max"].map(q => `<button data-act="qty" data-q="${q}" class="${q === qty ? "on" : ""}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
+  const cc = C.clickCost(S);
+  h += `<button class="item" data-act="click" ${S.souls < cc ? "disabled" : ""}><div class="row"><b>Sharper Scythe (Lv ${S.clickLevel})</b><span>${C.fmt(cc)}</span></div><div class="dim small">+1 base reaping power</div></button>`;
+  for (const g of C.GENS) {
+    if (!C.genVisible(S, g)) continue;
+    const n = S.owned[g.id] || 0, b = bulkCost(g, qty);
+    const dis = qty === "max" ? b.k < 1 : S.souls < b.total;
+    const each = g.sps * C.genMult(S, g) * C.globalMult(S);
+    const nm = C.MILESTONES.find(m => m > n);
+    h += `<button class="item" data-act="gen" data-id="${g.id}" ${dis ? "disabled" : ""}>` +
+      `<div class="row"><b>${g.name}</b><span>x${n}</span></div>` +
+      `<div class="row"><span class="dim small">${g.desc}</span><span>${qty === "max" ? (b.k ? `+${b.k} · ` : "") : ""}${C.fmt(qty === "max" ? (b.k ? b.total : C.genCost(S, g)) : b.total)}</span></div>` +
+      `<div class="dim small">${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</div></button>`;
+  }
+  return h;
+}
+function relicsHtml() {
+  const vis = C.RELICS.filter(r => C.relicVisible(S, r)).sort((a, b) => a.cost - b.cost);
+  const have = C.RELICS.filter(r => S.relics[r.id]).length;
+  let h = `<div class="note">Relics are lost when you are reborn. Owned this life: ${have}</div>`;
+  if (!vis.length) return h + `<div class="note">No relics within reach. Own more reapers and keep harvesting.</div>`;
+  for (const r of vis.slice(0, 10)) {
+    h += `<button class="item" data-act="relic" data-id="${r.id}" ${S.souls < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${C.fmt(r.cost)}</span></div><div class="dim small">${r.desc}</div></button>`;
+  }
+  if (vis.length > 10) h += `<div class="note">${vis.length - 10} more relics are hidden in the dark.</div>`;
+  return h;
+}
+function memoriesHtml() {
+  let h = `<div class="note">Essence: <b style="color:var(--glow)">${S.essence}</b> · Memories are permanent and survive rebirth.</div>`;
+  if (S.totalEssence === 0) return h + `<div class="note">Complete your first life to earn Essence.</div>`;
+  for (const m of C.MEMORIES) {
+    const lv = C.memLevel(S, m.id), max = lv >= m.max;
+    if (!C.memAvailable(S, m)) { h += `<div class="item dim small" style="padding:6px 4px"><b>${m.name}</b> · unlocks in Cycle ${R[m.req]}</div>`; continue; }
+    const c = C.memCost(S, m);
+    h += `<button class="item ${max ? "maxed" : ""}" data-act="mem" data-id="${m.id}" ${max || S.essence < c ? "disabled" : ""}><div class="row"><b>${m.name}</b><span>${max ? "MAX" : c + " Ess"}</span></div><div class="row dim small"><span>${m.desc}</span><span>${lv}/${m.max}</span></div></button>`;
+  }
+  return h;
+}
+function ritualsHtml() {
+  const now = Date.now();
+  let h = `<h3>Rituals</h3>`;
+  for (const r of C.RITUALS) {
+    if (S.cycle < r.unlock) { h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.unlock]}</div>`; continue; }
+    const left = C.ritualLeft(S, r, now), ready = C.ritualReady(S, r, now);
+    h += `<button class="item" data-act="ritual" data-id="${r.id}" ${ready ? "" : "disabled"}><div class="row"><b>${r.name}</b><span>${ready ? "Ready" : C.fmtTime(left)}</span></div><div class="dim small">${r.desc} · cooldown ${C.fmtTime(C.ritualCd(S, r))}</div></button>`;
+  }
+  h += `<h3>Servants</h3>`;
+  if (S.cycle < 4) h += `<div class="note">Servants answer in Cycle IV.</div>`;
+  else if (!C.unlocked(S, "automation")) h += `<div class="note">Learn "Hollow Servants" in Memories to auto-buy reapers.</div>`;
+  else h += `<button class="item" data-act="auto"><div class="row"><b>Auto-buy reapers</b><span>${S.autoOn ? "ON" : "OFF"}</span></div><div class="dim small">Buys the best-value reaper every ${6 - 1.5 * C.memLevel(S, "servant2")}s</div></button>`;
+  return h;
+}
+function boonsHtml() {
+  const Wd = C.World;
+  let h = `<h3>Boons</h3><div class="note">Permanent. Bought with Shards, Fragments and Marks found on expeditions and in quests.</div>`;
+  for (const b of Wd.BOONS) {
+    const lv = Wd.boonLevel(S, b.id), c = Wd.boonCost(S, b.id), max = c == null;
+    h += `<button class="item ${max ? "maxed" : ""}" data-act="boon" data-id="${b.id}" ${max || S.world[b.res] < c ? "disabled" : ""}><div class="row"><b>${b.name}</b><span>${max ? "MAX" : c + " " + Wd.RES_LABEL[b.res]}</span></div><div class="row dim small"><span>${b.desc}</span><span>${lv}/${b.costs.length}</span></div></button>`;
+  }
+  return h;
+}
+function expeditionsHtml() {
+  const Wd = C.World, now = Date.now();
+  let h = `<h3>Expeditions</h3>`;
+  if (!Wd.roomUnlocked(S, "board")) return h + `<div class="note">Restore the Expedition Board to send spirits beyond the Veil.</div>`;
+  const act = S.world.expeditions;
+  for (const a of act) {
+    const e = Wd.EXP_BY_ID[a.id], sp = Wd.SPIRIT_BY_ID[a.spirit], left = Wd.expeditionLeft(S, a.spirit, now);
+    h += left > 0
+      ? `<div class="item"><div class="row"><b>${e.name}</b><span>${C.fmtTime(left)}</span></div><div class="dim small">${sp.name} is away in the ${Wd.REGION_INFO[e.region].name}.</div></div>`
+      : `<button class="item" data-act="claim" data-id="${a.spirit}"><div class="row"><b>${e.name}</b><span>Returned</span></div><div class="dim small">${sp.name} is back. Hear what they found.</div></button>`;
+  }
+  const idle = Wd.idleExplorers(S);
+  if (!idle.some(x => x.id === pickSpirit)) pickSpirit = idle.length ? idle[0].id : null;
+  const who = idle.find(x => x.id === pickSpirit) || idle[0];
+  if (idle.length > 1) h += `<div class="qty">${idle.map(x => `<button data-act="pick" data-id="${x.id}" class="${x.id === pickSpirit ? "on" : ""}">${x.name}</button>`).join("")}</div>`;
+  const list = Wd.availableExpeditions(S);
+  if (!idle.length) h += `<div class="note">${act.length ? "All explorers are away." : "No explorer has joined the Sanctuary yet."}</div>`;
+  else for (const e of list) {
+    const rew = Object.entries(e.reward).map(([k, v]) => v + " " + ({ essence:"Essence", shards:"Shards", fragments:"Fragments", marks:"Marks" })[k]).join(", ");
+    h += `<button class="item" data-act="send" data-id="${e.id}"><div class="row"><b>${e.name}</b><span>${e.mins}m</span></div><div class="dim small">${Wd.REGION_INFO[e.region].name} · risk ${Math.round(e.risk * 100)}% · ${rew}</div><div class="dim small">Send ${who.name}</div></button>`;
+  }
+  const locked = Wd.REGIONS.filter(r => !S.world.regions[r]);
+  if (locked.length) h += `<div class="note">${locked.length} region${locked.length > 1 ? "s" : ""} still lie beyond reach.</div>`;
+  h += `<div class="note">Resources: Shards ${S.world.shards} · Fragments ${S.world.fragments} · Marks ${S.world.marks}</div>`;
+  return h;
+}
+function sanctuaryHtml() {
+  const Wd = C.World;
+  let h = `<div class="note">Restored rooms and bonds survive rebirth. Essence: <b style="color:var(--glow)">${S.essence}</b></div><h3>Rooms</h3>`;
+  for (const r of Wd.ROOMS) {
+    if (Wd.roomUnlocked(S, r.id)) h += `<div class="item maxed"><div class="row"><b>${r.name}</b><span>Restored</span></div><div class="dim small">${r.desc}</div></div>`;
+    else if (!Wd.roomAvailable(S, r.id)) h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.cycle]}</div>`;
+    else h += `<button class="item" data-act="room" data-id="${r.id}" ${S.essence < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${r.cost} Ess</span></div><div class="dim small">${r.desc}</div></button>`;
+  }
+  h += `<h3>Spirits</h3>`;
+  const met = Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]);
+  if (!met.length) h += `<div class="note">No spirit has chosen to stay. Not yet.</div>`;
+  for (const sp of met) {
+    const p = Wd.questProgress(S, sp.id);
+    h += `<div class="item"><div class="row"><b>${sp.name}</b><span class="dim small">${sp.title}</span></div>`;
+    if (!p) h += `<div class="dim small">${sp.explorer ? "Willing to travel beyond the Veil." : "Their story is told, for now."}</div></div>`;
+    else {
+      const need = p.need >= 1000 ? C.fmt(p.need) : p.need, have = p.need >= 1000 ? C.fmt(p.have) : Math.min(p.have, p.need);
+      const lbl = { caught:"spirits caught", lifetime:"lifetime souls", cycle:"cycle reached", rooms:"rooms restored" }[p.quest.req.t];
+      h += `<div class="dim small"><b>${p.quest.title}</b> · ${lbl}: ${p.quest.req.t === "cycle" ? R[Math.min(p.have, 5)] + " / " + R[p.need] : have + " / " + need}</div>` +
+        `<div class="dim small" style="font-style:italic">${p.quest.intro}</div>` +
+        `<button class="item" data-act="quest" data-id="${sp.id}" ${p.ready ? "" : "disabled"}>${p.ready ? "Speak with " + sp.name : "Not yet"}</button>`;
+      h += `</div>`;
+    }
+  }
+  return h + expeditionsHtml() + boonsHtml();
+}
+function chronicleHtml() {
+  const entry = (t, x, glow) => `<div class="entry"${glow ? ' style="border-color:var(--glow)"' : ""}><b>${t}</b>${x}</div>`;
+  let story = "";
+  for (let n = 1; n <= 5; n++) {
+    if (!S.seen["c" + n]) continue;
+    const ch = ST.CHAPTERS[n];
+    story += entry(`Cycle ${R[n]}: ${ch.title}`, ch.text);
+    ST.FRAGMENTS[n].forEach((t, i) => { if (S.seen[`f${n}_${i}`]) story += `<div class="entry" style="font-style:italic;border-color:var(--glow)">${t}</div>`; });
+  }
+  let end = "";
+  for (const id of C.ENDINGS) if (S.endings[id]) end += entry(`Ending: ${ST.ENDINGS[id].title}`, ST.ENDINGS[id].text);
+  const groups = [["Spirits", /^(met|quest)_/], ["Sanctuary and Regions", /^(room|region)_/], ["Expedition Discoveries", /^exp_/]];
+  const rec = S.world.chronicle.filter(e => C.World.CHRONICLE_TEXT[e.id]);
+  let h = "";
+  const sec = (title, body) => { if (body) h += `<h3>${title}</h3>${body}`; };
+  sec("The Story", story);
+  for (const [title, re] of groups) sec(title, rec.filter(e => re.test(e.id)).map(e => entry(C.World.CHRONICLE_TEXT[e.id].title, C.World.CHRONICLE_TEXT[e.id].text, true)).join(""));
+  sec("Endings", end);
+  if (!h) return `<div class="note">Your story has not begun.</div>`;
+  return `<div class="note">${rec.length} discoveries recorded · ${Object.keys(S.endings).length}/3 endings</div>` + h;
+}
+function trophiesHtml() {
+  const n = C.achCount(S);
+  let h = `<div class="note">${n}/${C.ACH.length} trophies · +${n * 2}% to everything</div><div class="trophies">`;
+  for (const a of C.ACH) h += `<div class="trophy ${S.achievements[a.id] ? "got" : ""}"><b>${S.achievements[a.id] ? a.name : "???"}</b>${a.desc}</div>`;
+  return h + `</div>`;
+}
+function menuHtml() {
+  const t = C.fmtTime(S.stats.play);
+  let h = `<div class="note">Playtime ${t} · Lifetime souls ${C.fmt(S.lifetime)} · Rebirths ${S.stats.ascensions} · Spirits caught ${S.stats.spirits}${S.ngPlus ? " · New Game+ " + S.ngPlus : ""}<br>Endings: ${C.endingsSeen(S)}/3</div>`;
+  h += `<button class="item" data-act="save">Save now (autosaves every 15s)</button>`;
+  h += `<button class="item" data-act="export">Export save to clipboard</button>`;
+  h += `<button class="item" data-act="import">Import save</button>`;
+  h += `<button class="item" data-act="skip">Skip story pop-ups: ${S.skipStory ? "ON" : "OFF"}</button>`;
+  if (C.endingsSeen(S) > 0) h += `<button class="item" data-act="ngplus">Begin New Game+</button>`;
+  h += `<button class="item" data-act="reset" style="border-color:var(--bad)">Delete all progress</button>`;
+  return h;
+}
+const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, trophies:trophiesHtml, menu:menuHtml };
+
+function renderTabs() {
+  const html = TABS.map(t => `<button data-tab="${t.id}" class="${t.id === tab ? "on" : ""} ${t.open() ? "" : "lock"}">${t.label}</button>`).join("");
+  if ($("tabs").dataset.h !== html) { $("tabs").innerHTML = html; $("tabs").dataset.h = html; }
+}
+function renderTab(force) {
+  renderTabs();
+  const t = TABS.find(x => x.id === tab);
+  const html = t.open() ? BUILDERS[tab]() : `<div class="note">${t.hint}</div>`;
+  if (!force && html === lastHtml && tab === lastTab) return;
+  const body = $("tabBody"), top = body.scrollTop;
+  body.innerHTML = html; lastHtml = html; lastTab = tab;
+  body.scrollTop = top;
+}
+
+// ------------------------------------------------------------ top panel
+const BUFF_NAMES = { bloodtide:"Bloodtide", reaping:"Reaping Hour", spirit_sps:"Spirit's Frenzy", spirit_click:"Whispers" };
+function renderTop() {
+  const now = Date.now(), rate = C.sps(S, now);
+  $("souls").textContent = C.fmt(S.souls);
+  $("rate").textContent = C.fmt(rate) + " souls/sec" + (S.totalEssence ? ` · ${S.essence} Essence` : "");
+  $("reap").textContent = `Reap  +${C.fmt(C.clickPower(S, now))}`;
+  $("cycleName").textContent = `CYCLE ${R[S.cycle]} · ${C.CYCLES[S.cycle].name.toUpperCase()}` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
+  const p = C.progress(S);
+  $("debtFill").style.width = (p * 100).toFixed(1) + "%";
+  $("debtText").textContent = (S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt") + `: ${C.fmt(S.run)} / ${C.fmt(C.goal(S))}`;
+  const a = $("ascend");
+  if (S.cycle < C.FINAL_CYCLE) {
+    const ok = C.canAscend(S);
+    a.disabled = !ok;
+    a.textContent = ok ? `Be reborn  (+${C.essenceGain(S)} Essence)` : `Reborn at ${C.fmt(C.goal(S))} souls`;
+    a.onclick = ascend;
+  } else {
+    a.disabled = !S.finale.ready;
+    a.textContent = S.finale.ready ? (S.finale.chosen ? "Return to the Veil" : "Face the Veil") : `The Veil opens at ${C.fmt(C.goal(S))} souls`;
+    a.onclick = showFinale;
+  }
+  const bs = S.buffs.filter(b => b.until > now).map(b => `${BUFF_NAMES[b.id] || b.id} x${b.mult} (${Math.ceil((b.until - now) / 1000)}s)`);
+  $("buffs").textContent = bs.join("  ·  ");
+  const sp = $("spirit");
+  if (S.spirit) { sp.hidden = false; sp.style.left = S.spirit.x + "%"; sp.style.top = S.spirit.y + "%"; } else sp.hidden = true;
+  document.documentElement.style.setProperty("--accent", PAL[S.cycle].accent);
+  document.documentElement.style.setProperty("--glow", PAL[S.cycle].glow);
+}
+
+// ------------------------------------------------------------ canvas
+const cv = $("field"), ctx = cv.getContext("2d");
+// Draw the existing scene at its logical resolution, then scale it into a
+// higher-density canvas so it remains crisp without changing game logic.
+ctx.scale(4, 4);
+const W = 192, H = 108, GROUND = 88, VX = 92;
+const PAL = [null,
+  { sky:["#100d18", "#191326", "#241a32"], ground:"#100d17", edge:"#49365d", accent:"#9571d8", glow:"#d8c9ee" },
+  { sky:["#160e18", "#241528", "#352039"], ground:"#160f1b", edge:"#65445e", accent:"#b18acb", glow:"#ead5ee" },
+  { sky:["#0d1018", "#171827", "#242337"], ground:"#0e0d17", edge:"#51466b", accent:"#a28acb", glow:"#e0d5f0" },
+  { sky:["#160b15", "#271323", "#3a1a31"], ground:"#160b17", edge:"#70415f", accent:"#bd83a9", glow:"#f0c9df" },
+  { sky:["#09080f", "#14101d", "#21182c"], ground:"#0c0912", edge:"#806b91", accent:"#c3a66a", glow:"#f0e4c8" },
+];
+const stars = Array.from({ length:50 }, () => ({ x:Math.random() * W, y:Math.random() * 60, p:Math.random() * 6 }));
+const STONES = [14, 38, 62, 120, 144, 168, 26, 50, 130, 156, 74, 108].map((x, i) => ({ x, h:7 + (i * 5 % 5), w:5 + (i % 3) }));
+const hollows = [{ x:20, d:1, s:.12 }, { x:130, d:-1, s:.09 }, { x:165, d:1, s:.15 }];
+const crack = Array.from({ length:30 }, (_, i) => ({ y:i * 3, dx:Math.round(Math.random() * 4 - 2) }));
+const parts = []; let swing = 0;
+
+function sparkBurst(n) { for (let i = 0; i < n; i++) parts.push({ x:VX - 20 + Math.random() * 40, y:GROUND - Math.random() * 10, life:1, v:.3 + Math.random() * .5 }); }
+function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+
+function draw(ts) {
+  const pal = PAL[S.cycle], now = Date.now();
+  const gradient = ctx.createLinearGradient(0, 0, 0, H);
+  gradient.addColorStop(0, pal.sky[0]); gradient.addColorStop(.58, pal.sky[1]); gradient.addColorStop(1, pal.sky[2]);
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, W, H);
+
+  // Distant stars and a soft, shifting moon.
+  for (const s of stars) {
+    ctx.globalAlpha = .2 + .55 * (Math.sin(ts / 900 + s.p) + 1) / 2;
+    ctx.fillStyle = "#eee6f7"; ctx.beginPath(); ctx.arc(s.x, s.y, .35 + (s.p % 1) * .45, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const moonX = 151, moonY = 19;
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 2, moonX, moonY, 23);
+  moonGlow.addColorStop(0, "rgba(226,211,239,.22)"); moonGlow.addColorStop(1, "rgba(226,211,239,0)");
+  ctx.fillStyle = moonGlow; ctx.fillRect(moonX - 24, moonY - 24, 48, 48);
+  ctx.fillStyle = "rgba(224,211,233,.78)"; ctx.beginPath(); ctx.arc(moonX, moonY, 5.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = pal.sky[0]; ctx.beginPath(); ctx.arc(moonX + 2.5, moonY - 1.8, 4.8, 0, Math.PI * 2); ctx.fill();
+
+  // Region silhouettes change as the Warden crosses each cycle.
+  const far = ctx.createLinearGradient(0, 30, 0, 87);
+  far.addColorStop(0, "rgba(8,6,13,.2)"); far.addColorStop(1, "rgba(7,6,11,.9)");
+  ctx.fillStyle = far;
+  ctx.beginPath(); ctx.moveTo(0, 77);
+  for (let x = 0; x <= W; x += 16) ctx.lineTo(x, 60 + Math.sin(x * .11 + S.cycle) * 5 + Math.cos(x * .047) * 4);
+  ctx.lineTo(W, 90); ctx.lineTo(0, 90); ctx.closePath(); ctx.fill();
+
+  // Broken cathedral towers and pointed roofs.
+  const towers = S.cycle >= 4 ? [8, 35, 143, 178] : [18, 58, 132, 174];
+  towers.forEach((x, i) => {
+    const h = 22 + ((i * 13 + S.cycle * 5) % 19), w = i % 2 ? 9 : 12, base = 75;
+    ctx.fillStyle = i % 2 ? "rgba(9,7,14,.82)" : "rgba(13,9,19,.9)";
+    ctx.fillRect(x, base - h + 5, w, h);
+    ctx.beginPath(); ctx.moveTo(x - 2, base - h + 6); ctx.lineTo(x + w / 2, base - h - 5); ctx.lineTo(x + w + 2, base - h + 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(190,160,210,.13)"; ctx.fillRect(x + w / 2 - .5, base - h + 13, 1, 8);
+  });
+
+  // Ground and drifting spectral fog.
+  const ground = ctx.createLinearGradient(0, 75, 0, H);
+  ground.addColorStop(0, "rgba(35,25,43,.92)"); ground.addColorStop(1, pal.ground);
+  ctx.fillStyle = ground; ctx.fillRect(0, 78, W, 30);
+  for (let i = 0; i < 4; i++) {
+    const y = 78 + i * 5, drift = Math.sin(ts / 1800 + i * 2) * 9;
+    ctx.globalAlpha = .035 + i * .008; ctx.fillStyle = pal.glow;
+    ctx.beginPath(); ctx.ellipse(45 + drift + i * 34, y, 43, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Gravestones become more numerous as the harvest grows.
+  const total = Object.values(S.owned).reduce((a, b) => a + b, 0);
+  const nStones = Math.min(STONES.length, 4 + Math.floor(total / 15));
+  for (let i = 0; i < nStones; i++) {
+    const st = STONES[i], x = st.x, y = GROUND - st.h;
+    ctx.fillStyle = i % 3 === 0 ? "#292238" : "#1d1928";
+    ctx.beginPath(); ctx.moveTo(x, GROUND); ctx.lineTo(x, y + 3); ctx.quadraticCurveTo(x, y - 2, x + st.w / 2, y - 2); ctx.quadraticCurveTo(x + st.w, y - 2, x + st.w, y + 3); ctx.lineTo(x + st.w, GROUND); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(198,174,215,.19)"; ctx.lineWidth = .55; ctx.beginPath(); ctx.moveTo(x + st.w / 2, y + 2); ctx.lineTo(x + st.w / 2, y + st.h - 3); ctx.stroke();
+  }
+
+  // The Hollow silhouettes begin to stir in later cycles.
+  if (S.cycle >= 3) hollows.slice(0, S.cycle - 2).forEach((h, i) => {
+    h.x += h.d * h.s; if (h.x < 4 || h.x > 150) h.d *= -1;
+    const y = GROUND - 8 + Math.sin(ts / 500 + i) * 1.2;
+    ctx.fillStyle = "rgba(5,4,9,.9)"; ctx.beginPath(); ctx.ellipse(h.x + 4, y - 2, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(216,170,210,.8)"; ctx.shadowColor = pal.glow; ctx.shadowBlur = 5;
+    ctx.fillRect(h.x + 2, y - 4, 1, 1); ctx.fillRect(h.x + 5, y - 4, 1, 1); ctx.shadowBlur = 0;
+  });
+
+  // In the final cycle, the threshold tears open behind the Warden.
+  if (S.cycle === 5) {
+    const p = C.progress(S), vx = 173;
+    ctx.globalAlpha = .12 + .08 * Math.sin(ts / 430);
+    const rift = ctx.createLinearGradient(vx - 9, 0, vx + 13, 0);
+    rift.addColorStop(0, "rgba(195,166,106,0)"); rift.addColorStop(.5, "rgba(231,218,245,.8)"); rift.addColorStop(1, "rgba(195,166,106,0)");
+    ctx.fillStyle = rift; ctx.fillRect(vx - 9, 0, 22, GROUND); ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(231,218,245,.85)"; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(vx, 0); ctx.lineTo(vx + 1, 20); ctx.lineTo(vx - 1, 37); ctx.lineTo(vx + 2, 54); ctx.lineTo(vx, 76); ctx.stroke();
+    const n = Math.floor(p * crack.length); ctx.strokeStyle = "rgba(195,166,106,.9)";
+    for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.moveTo(vx, crack[i].y); ctx.lineTo(vx + crack[i].dx * 2, crack[i].y + 4); ctx.stroke(); }
+  }
+
+  // Vael: a hooded silhouette, cloak and crescent scythe.
+  const bob = Math.sin(ts / 650) * 1.1, vy = GROUND + bob;
+  ctx.fillStyle = "rgba(4,3,8,.5)"; ctx.beginPath(); ctx.ellipse(VX, GROUND + 1, 13, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+  const cloak = ctx.createLinearGradient(VX - 10, 0, VX + 10, 0);
+  cloak.addColorStop(0, "#17111f"); cloak.addColorStop(.55, "#30243c"); cloak.addColorStop(1, "#100d17");
+  ctx.fillStyle = cloak; ctx.beginPath(); ctx.moveTo(VX - 4, vy - 18); ctx.quadraticCurveTo(VX - 8, vy - 13, VX - 10, vy); ctx.lineTo(VX + 9, vy); ctx.quadraticCurveTo(VX + 7, vy - 12, VX + 4, vy - 18); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#21182c"; ctx.beginPath(); ctx.ellipse(VX, vy - 20, 5.3, 6.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0a0810"; ctx.beginPath(); ctx.moveTo(VX - 6, vy - 20); ctx.quadraticCurveTo(VX, vy - 31, VX + 7, vy - 19); ctx.lineTo(VX + 4, vy - 17); ctx.lineTo(VX - 4, vy - 17); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = pal.glow; ctx.shadowColor = pal.glow; ctx.shadowBlur = 5;
+  ctx.fillRect(VX - 2, vy - 20, 1.2, 1); ctx.fillRect(VX + 1.5, vy - 20, 1.2, 1); ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#b9a7cb"; ctx.lineWidth = 1.15; ctx.beginPath(); ctx.moveTo(VX + 7, vy - 1); ctx.lineTo(VX + 8, vy - 29); ctx.stroke();
+  ctx.strokeStyle = "#e1d5e9"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(VX + 8, vy - 29); ctx.quadraticCurveTo(VX + 18, vy - 33, VX + 15, vy - 24); ctx.stroke();
+  if (swing > 0) { swing--; ctx.globalAlpha = .65; ctx.strokeStyle = pal.glow; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(VX + 7, vy - 23, 15, -.8, .7); ctx.stroke(); ctx.globalAlpha = 1; }
+
+  // Souls drift from the graves toward the Warden.
+  if (parts.length < 120 && Math.random() < Math.min(1, Math.log10(C.sps(S, now) + 1) * .1)) {
+    const st = STONES[Math.floor(Math.random() * nStones)];
+    parts.push({ x:st.x + 2, y:GROUND - st.h, life:1, v:.25 + Math.random() * .4 });
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.x += (VX - p.x) * .02; p.y += (GROUND - 32 - p.y) * .02 * p.v * 2 - .05; p.life -= .006;
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = pal.glow; ctx.shadowColor = pal.glow; ctx.shadowBlur = 4;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1 + p.life, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+    if (p.life <= 0 || (Math.abs(p.x - VX) < 3 && p.y < GROUND - 26)) parts.splice(i, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// spirit sprite
+(function () {
+  const map = ["....1111....", "..11111111..", ".1111111111.", ".1122112211.", ".1122112211.", ".1111111111.", ".1111331111.", ".1111111111.", ".1111111111.", ".1.11.11.11.", ".1.1..11..1."];
+  const c = document.createElement("canvas"); c.width = 12; c.height = 11;
+  const x = c.getContext("2d"), col = { 1:"#dff8ff", 2:"#1a1426", 3:"#6a7fa8" };
+  map.forEach((row, y) => [...row].forEach((ch, i) => { if (col[ch]) { x.fillStyle = col[ch]; x.fillRect(i, y, 1, 1); } }));
+  $("spirit").style.backgroundImage = `url(${c.toDataURL()})`;
+})();
+
+// ------------------------------------------------------------ events
+function wire(container, selector, handler) {
+  container.addEventListener("pointerdown", e => { const b = e.target.closest(selector); if (b && !b.disabled && e.button === 0) { e.preventDefault(); handler(b); } });
+  container.addEventListener("click", e => { if (e.detail === 0) { const b = e.target.closest(selector); if (b && !b.disabled) handler(b); } });
+}
+wire($("tabBody"), "[data-act]", act);
+wire($("tabs"), "[data-tab]", b => {
+  const t = TABS.find(x => x.id === b.dataset.tab);
+  tab = t.id; if (!t.open()) toast(t.hint); renderTab(true); renderTabs();
+});
+$("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
+$("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
+function reap() { C.reap(S, Date.now()); swing = 5; sparkBurst(5); }
+$("spirit").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const r = C.catchSpirit(S, Date.now());
+  if (!r) return;
+  toast(r.kind === "souls" ? `The spirit gifts you ${C.fmt(r.amount)} souls.` : r.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s.");
+  sparkBurst(20);
+});
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && !modalOpen && !(e.target && /input|textarea/i.test(e.target.tagName))) { e.preventDefault(); if (!e.repeat) reap(); }
+});
+
+// ------------------------------------------------------------ main loops
+let lastMs = Date.now();
+setInterval(() => {
+  const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
+  if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
+  C.tick(S, gap, now);
+  drain(); renderTop();
+}, 100);
+setInterval(() => renderTab(false), 250);
+setInterval(save, 15000);
+window.addEventListener("beforeunload", save);
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
+(function frame(ts) { draw(ts); requestAnimationFrame(frame); })(0);
+
+function announceOffline(off) {
+  if (off && off.gained > 0) log(`You were gone ${C.fmtTime(off.away)}. Your servants gathered ${C.fmt(off.gained)} souls.`);
+}
+
+// ------------------------------------------------------------ boot
+renderTop(); renderTab(true);
+if (S._offline) announceOffline(S._offline);
+if (!S.seen.c1) log("The grey waits. Begin the harvest.");
+
+})();
+
+</script>
+</body>
+</html>

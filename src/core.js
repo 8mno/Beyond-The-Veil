@@ -1,0 +1,410 @@
+// BEYOND THE VEIL - core logic (no DOM). Works in the browser and in Node (for simulation).
+(function (root) {
+"use strict";
+
+const SAVE_VERSION = 3;
+const W = (typeof World !== "undefined") ? World : require("./world.js");
+const GROWTH = 1.15;
+
+// ---------------------------------------------------------------- data
+const GENS = [
+  { id:"wisp",    name:"Wandering Wisp",   plural:"Wisps",    short:"Wisp",    desc:"Drifts toward the dying",       base:15,     sps:0.1,    minCycle:1 },
+  { id:"acolyte", name:"Grave Acolyte",    plural:"Acolytes", short:"Acolyte", desc:"Whispers over fresh graves",    base:100,    sps:1,      minCycle:1 },
+  { id:"ghoul",   name:"Ghoul Gatherer",   plural:"Ghouls",   short:"Ghoul",   desc:"Drags the dead to your feet",   base:1100,   sps:8,      minCycle:1 },
+  { id:"wraith",  name:"Wraith Collector", plural:"Wraiths",  short:"Wraith",  desc:"Pulls souls through the veil",  base:12000,  sps:47,     minCycle:1 },
+  { id:"reaper",  name:"Lesser Reaper",    plural:"Reapers",  short:"Reaper",  desc:"A colleague. He never speaks",  base:130000, sps:260,    minCycle:1 },
+  { id:"portal",  name:"Soul Portal",      plural:"Portals",  short:"Portal",  desc:"A gate that only opens inward", base:1.4e6,  sps:1400,   minCycle:1 },
+  { id:"maw",     name:"Abyssal Maw",      plural:"Maws",     short:"Maw",     desc:"Devours whole villages",        base:2e7,    sps:7800,   minCycle:1 },
+  { id:"seraph",  name:"Fallen Seraph",    plural:"Seraphs",  short:"Seraph",  desc:"Mourns while it harvests",      base:3.3e8,  sps:44000,  minCycle:2 },
+  { id:"throne",  name:"Throne of Bones",  plural:"Thrones",  short:"Throne",  desc:"The dead kneel on their own",   base:5.1e9,  sps:260000, minCycle:3 },
+  { id:"choir",   name:"Void Choir",       plural:"Choirs",   short:"Choir",   desc:"Sings souls out of the world",  base:7.5e10, sps:1.6e6,  minCycle:4 },
+];
+const GEN_BY_ID = {}; GENS.forEach(g => GEN_BY_ID[g.id] = g);
+
+// goal = souls gathered within a single life needed to end that cycle
+const CYCLES = [
+  null,
+  { n:1, name:"The Debt",        goal:6e4 },
+  { n:2, name:"The Ledger",      goal:5e10 },
+  { n:3, name:"The Hollow Tide", goal:4e13 },
+  { n:4, name:"The Pale Court",  goal:5e15 },
+  { n:5, name:"The Veil",        goal:1e17 },
+];
+const FINAL_CYCLE = 5;
+const FRAGMENT_AT = [0.4, 0.65, 0.88]; // fraction of log-progress toward the goal
+
+const MILESTONES = [25, 50, 100, 150, 200, 250, 300, 400, 500]; // each doubles that reaper
+const UNLOCK = { relics: 2, spirits: 2, rituals: 3, automation: 4 };
+
+const MEMORIES = [
+  { id:"hunger",   name:"Echo of Hunger",      desc:"+25% souls/sec per level",                     max:10, base:2,  grow:1.5,  req:2 },
+  { id:"grip",     name:"Iron Grip",           desc:"Reaping power x1.5 per level",                 max:8,  base:1,  grow:1.6,  req:2 },
+  { id:"siphon",   name:"Soul Siphon",         desc:"Each reap also grants +1% of souls/sec per level", max:10, base:3, grow:1.45, req:2 },
+  { id:"dowry",    name:"Dowry of the Dead",   desc:"Begin each life with a pile of souls",         max:5,  base:2,  grow:2.3,  req:2 },
+  { id:"thrift",   name:"Thrift of the Grave", desc:"Reapers cost 3% less per level",               max:10, base:3,  grow:1.5,  req:2 },
+  { id:"vigil",    name:"Long Vigil",          desc:"+2h offline harvest per level (base 4h)",      max:6,  base:2,  grow:1.7,  req:2 },
+  { id:"dream",    name:"Restless Dreams",     desc:"+10% offline efficiency per level (base 50%)", max:5,  base:2,  grow:1.8,  req:2 },
+  { id:"debt",     name:"Eternal Debt",        desc:"All production x1.15 per level",               max:10, base:6,  grow:1.75, req:2 },
+  { id:"veil",     name:"Veilsight",           desc:"+10% Essence from each rebirth per level",     max:8,  base:4,  grow:1.6,  req:2 },
+  { id:"lure",     name:"Lure of the Lost",    desc:"Spirits come 15% sooner and linger longer",    max:5,  base:4,  grow:1.7,  req:2 },
+  { id:"cadence",  name:"Ritual Cadence",      desc:"Ritual cooldowns -8% per level",               max:6,  base:5,  grow:1.7,  req:3 },
+  { id:"servant",  name:"Hollow Servants",     desc:"Unlocks auto-buying reapers",                  max:1,  base:12, grow:1,    req:4 },
+  { id:"servant2", name:"Tireless Servants",   desc:"Servants act faster",                          max:3,  base:15, grow:2,    req:4 },
+];
+const MEM_BY_ID = {}; MEMORIES.forEach(m => MEM_BY_ID[m.id] = m);
+const DOWRY = [100, 2500, 5e4, 1e6, 2e7];
+
+const RITUALS = [
+  { id:"bloodtide", name:"Bloodtide",    desc:"Souls/sec x7 for 30s",              unlock:3, cd:300,  dur:30, type:"sps",   mult:7 },
+  { id:"reaping",   name:"Reaping Hour", desc:"Reaping power x25 for 20s",         unlock:3, cd:180,  dur:20, type:"click", mult:25 },
+  { id:"communion", name:"Communion",    desc:"Instantly gain 10 minutes of souls", unlock:4, cd:1800, instant:600 },
+];
+
+// relics: one-time upgrades, reset on rebirth
+const RELICS = [];
+const TIER = [
+  { req:5,  cost:20,    name:"Charm" },
+  { req:25, cost:800,   name:"Sigil" },
+  { req:60, cost:30000, name:"Crown" },
+];
+GENS.forEach(g => TIER.forEach((t, i) => RELICS.push({
+  id:`r_${g.id}_${i}`, name:`${g.short}'s ${t.name}`, desc:`${g.plural} produce x2`,
+  cost:g.base * t.cost, gen:g.id, req:t.req, mult:2, cycle:Math.max(2, g.minCycle),
+})));
+[[5, 200], [15, 5000], [30, 150000]].forEach(([req, cost], i) => RELICS.push({
+  id:`r_click_${i}`, name:["Whetstone", "Bone Handle", "Midnight Edge"][i], desc:"Reaping power x2",
+  cost, click:true, req, mult:2, cycle:2,
+}));
+["Candle of Mourning", "Tarnished Locket", "Black Rosary", "Mourner's Veil", "Bone Chime", "Crown of Ash"].forEach((name, i) => RELICS.push({
+  id:`r_global_${i}`, name, desc:"All production x1.1", cost:1e4 * Math.pow(40, i), global:true, mult:1.1, cycle:2,
+}));
+const RELIC_BY_ID = {}; RELICS.forEach(r => RELIC_BY_ID[r.id] = r);
+const RELICS_BY_GEN = {}; GENS.forEach(g => RELICS_BY_GEN[g.id] = RELICS.filter(r => r.gen === g.id));
+
+const ENDINGS = ["redemption", "liberation", "dominion"];
+
+const ACH = [
+  { id:"a_reap1",   name:"First Harvest",     desc:"Reap a soul",                   check:S => S.clicks >= 1 },
+  { id:"a_reap100", name:"Calloused Hands",   desc:"Reap 100 times",                check:S => S.clicks >= 100 },
+  { id:"a_reap2k",  name:"Tireless Wrist",    desc:"Reap 2,000 times",              check:S => S.clicks >= 2000 },
+  { id:"a_k",       name:"A Thousand Whispers", desc:"Gather 1,000 souls",          check:S => S.lifetime >= 1e3 },
+  { id:"a_m",       name:"A Million Names",   desc:"Gather 1 million souls",        check:S => S.lifetime >= 1e6 },
+  { id:"a_b",       name:"Nations of Dust",   desc:"Gather 1 billion souls",        check:S => S.lifetime >= 1e9 },
+  { id:"a_t",       name:"Epochs Emptied",    desc:"Gather 1 trillion souls",       check:S => S.lifetime >= 1e12 },
+  { id:"a_qa",      name:"Beyond Counting",   desc:"Gather 1 quadrillion souls",    check:S => S.lifetime >= 1e15 },
+  { id:"a_wisp",    name:"Wisp Cloud",        desc:"Own 50 Wandering Wisps",        check:S => (S.owned.wisp || 0) >= 50 },
+  { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
+  { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
+  { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
+  { id:"a_c3",      name:"Tide Turner",       desc:"Begin Cycle III",               check:S => S.cycle >= 3 },
+  { id:"a_c4",      name:"Court Summoned",    desc:"Begin Cycle IV",                check:S => S.cycle >= 4 },
+  { id:"a_c5",      name:"At the Veil",       desc:"Begin Cycle V",                 check:S => S.cycle >= 5 },
+  { id:"a_end1",    name:"A Choice Made",     desc:"Reach any ending",              check:S => Object.keys(S.endings).length >= 1 },
+  { id:"a_end3",    name:"Every Path Walked", desc:"Reach all three endings",       check:S => Object.keys(S.endings).length >= 3 },
+];
+const ACH_BONUS = 0.02;
+
+// ---------------------------------------------------------------- state
+function newState() {
+  return {
+    v:SAVE_VERSION, cycle:1,
+    souls:0, run:0, lifetime:0, clicks:0, clickLevel:0,
+    owned:{}, relics:{},
+    essence:0, totalEssence:0, memories:{},
+    rituals:{}, buffs:[], spirit:null, nextSpirit:0,
+    autoOn:false,
+    seen:{}, endings:{}, ngPlus:0, achievements:{},
+    finale:{ ready:false, chosen:null },
+    stats:{ ascensions:0, spirits:0, play:0 },
+    skipStory:false,
+    world:W.newWorld(),
+    lastSave:Date.now(),
+    queue:[],
+  };
+}
+
+function serialize(S) {
+  return JSON.stringify(S, (k, v) => (k === "queue" || k[0] === "_") ? undefined : v);
+}
+function deserialize(str) {
+  const d = W.migrate(JSON.parse(str), SAVE_VERSION);
+  const S = Object.assign(newState(), d);
+  S.v = SAVE_VERSION;
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0 }, d.stats);
+  S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
+  ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
+  S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
+  S.queue = [];
+  return S;
+}
+
+const emit = (S, e) => S.queue.push(e);
+const memLevel = (S, id) => S.memories[id] || 0;
+const endingsSeen = S => Object.keys(S.endings).length;
+const achCount = S => Object.keys(S.achievements).length;
+const goal = S => CYCLES[Math.min(S.cycle, FINAL_CYCLE)].goal;
+const progress = S => Math.max(0, Math.min(1, Math.log(S.run + 1) / Math.log(goal(S))));
+
+function unlocked(S, feature) {
+  if (feature === "automation") return S.cycle >= UNLOCK.automation && memLevel(S, "servant") > 0;
+  return S.cycle >= UNLOCK[feature];
+}
+
+// ---------------------------------------------------------------- multipliers
+function relicMult(S, test) {
+  let m = 1;
+  for (const r of RELICS) if (S.relics[r.id] && test(r)) m *= r.mult;
+  return m;
+}
+function buffMult(S, type, now) {
+  let m = 1;
+  for (const b of S.buffs) if (b.type === type && b.until > now) m *= b.mult;
+  return m;
+}
+function globalMult(S) {
+  let m = 1 + S.totalEssence * 0.03;
+  m *= Math.pow(2, S.cycle - 1);
+  m *= 1 + 0.25 * memLevel(S, "hunger");
+  m *= Math.pow(1.15, memLevel(S, "debt"));
+  m *= 1 + ACH_BONUS * achCount(S);
+  m *= 1 + 0.5 * endingsSeen(S);
+  m *= relicMult(S, r => r.global);
+  m *= 1 + 0.04 * W.boonLevel(S, "names");
+  return m;
+}
+function genMult(S, g) {
+  let m = 1;
+  const n = S.owned[g.id] || 0;
+  for (const t of MILESTONES) if (n >= t) m *= 2;
+  for (const r of RELICS_BY_GEN[g.id]) if (S.relics[r.id]) m *= r.mult;
+  return m;
+}
+function spsBase(S) {
+  let t = 0;
+  for (const g of GENS) { const n = S.owned[g.id] || 0; if (n) t += g.sps * n * genMult(S, g); }
+  return t * globalMult(S);
+}
+function sps(S, now) { return spsBase(S) * buffMult(S, "sps", now == null ? Date.now() : now); }
+function clickPower(S, now) {
+  now = now == null ? Date.now() : now;
+  const base = (1 + S.clickLevel) * Math.pow(1.5, memLevel(S, "grip")) * relicMult(S, r => r.click)
+             * globalMult(S) * buffMult(S, "click", now);
+  return base + sps(S, now) * 0.01 * memLevel(S, "siphon");
+}
+
+// ---------------------------------------------------------------- buying
+const genCost = (S, g, n) => Math.ceil(g.base * Math.pow(GROWTH, n == null ? (S.owned[g.id] || 0) : n) * Math.pow(0.97, memLevel(S, "thrift")));
+const clickCost = S => Math.ceil(25 * Math.pow(1.6, S.clickLevel));
+const genVisible = (S, g) => g.minCycle <= S.cycle && ((S.owned[g.id] || 0) > 0 || S.run >= g.base * 0.4);
+
+function addSouls(S, n) { S.souls += n; S.lifetime += n; S.run += n; }
+
+function buyGen(S, id) {
+  const g = GEN_BY_ID[id];
+  if (!g || g.minCycle > S.cycle) return false;
+  const c = genCost(S, g);
+  if (S.souls < c) return false;
+  S.souls -= c; S.owned[id] = (S.owned[id] || 0) + 1;
+  return true;
+}
+function buyGenMany(S, id, qty) {
+  let k = 0;
+  while ((qty === "max" || k < qty) && buyGen(S, id)) k++;
+  return k;
+}
+function buyClick(S) {
+  const c = clickCost(S);
+  if (S.souls < c) return false;
+  S.souls -= c; S.clickLevel++;
+  return true;
+}
+function relicVisible(S, r) {
+  if (!unlocked(S, "relics") || S.relics[r.id] || r.cycle > S.cycle) return false;
+  if (r.gen) return (S.owned[r.gen] || 0) >= r.req;
+  if (r.click) return S.clickLevel >= r.req;
+  return S.run >= r.cost * 0.25;
+}
+function buyRelic(S, id) {
+  const r = RELIC_BY_ID[id];
+  if (!r || !relicVisible(S, r) || S.souls < r.cost) return false;
+  S.souls -= r.cost; S.relics[id] = true;
+  return true;
+}
+
+const memCost = (S, m) => Math.ceil(m.base * Math.pow(m.grow, memLevel(S, m.id)));
+const memAvailable = (S, m) => S.cycle >= m.req;
+function buyMemory(S, id) {
+  const m = MEM_BY_ID[id];
+  if (!m || !memAvailable(S, m) || memLevel(S, id) >= m.max) return false;
+  const c = memCost(S, m);
+  if (S.essence < c) return false;
+  S.essence -= c; S.memories[id] = memLevel(S, id) + 1;
+  return true;
+}
+
+// ---------------------------------------------------------------- active play
+function reap(S, now) {
+  const p = clickPower(S, now);
+  addSouls(S, p); S.clicks++;
+  return p;
+}
+function ritualCd(S, r) { return r.cd * Math.pow(0.92, memLevel(S, "cadence")); }
+function ritualLeft(S, r, now) { return Math.max(0, ((S.rituals[r.id] || 0) - now) / 1000); }
+function ritualReady(S, r, now) { return S.cycle >= r.unlock && ritualLeft(S, r, now) <= 0; }
+function useRitual(S, id, now) {
+  const r = RITUALS.find(x => x.id === id);
+  if (!r || !ritualReady(S, r, now)) return false;
+  if (r.instant) addSouls(S, sps(S, now) * r.instant);
+  else { S.buffs = S.buffs.filter(b => b.id !== r.id); S.buffs.push({ id:r.id, type:r.type, mult:r.mult, until:now + r.dur * 1000 }); }
+  S.rituals[id] = now + ritualCd(S, r) * 1000;
+  return true;
+}
+
+const spiritInterval = S => (90 + Math.random() * 150) * 1000 * Math.pow(0.85, memLevel(S, "lure"));
+function tickSpirit(S, now) {
+  if (!unlocked(S, "spirits")) return;
+  if (S.spirit && now > S.spirit.until) { S.spirit = null; S.nextSpirit = now + spiritInterval(S); }
+  if (!S.spirit) {
+    if (!S.nextSpirit) S.nextSpirit = now + spiritInterval(S);
+    else if (now >= S.nextSpirit) {
+      S.spirit = { x:8 + Math.random() * 80, y:12 + Math.random() * 50, until:now + (13 + 3 * memLevel(S, "lure")) * 1000 };
+    }
+  }
+}
+function catchSpirit(S, now) {
+  if (!S.spirit) return null;
+  const r = Math.random(), rate = sps(S, now);
+  let res;
+  if (r < 0.5) { const g = rate * (120 + Math.random() * 180) + 13; addSouls(S, g); res = { kind:"souls", amount:g }; }
+  else if (r < 0.9) { S.buffs = S.buffs.filter(b => b.id !== "spirit_sps"); S.buffs.push({ id:"spirit_sps", type:"sps", mult:7, until:now + 30000 }); res = { kind:"frenzy" }; }
+  else { S.buffs = S.buffs.filter(b => b.id !== "spirit_click"); S.buffs.push({ id:"spirit_click", type:"click", mult:20, until:now + 15000 }); res = { kind:"whispers" }; }
+  S.spirit = null; S.nextSpirit = now + spiritInterval(S); S.stats.spirits++;
+  return res;
+}
+
+function autoBuy(S) {
+  let bought = 0;
+  while (bought < 10) {
+    let best = null, bestScore = 0;
+    for (const g of GENS) {
+      if (g.minCycle > S.cycle) continue;
+      const c = genCost(S, g);
+      if (c > S.souls) continue;
+      const score = g.sps * genMult(S, g) / c;
+      if (score > bestScore) { bestScore = score; best = g; }
+    }
+    if (!best || !buyGen(S, best.id)) break;
+    bought++;
+  }
+  return bought;
+}
+
+// ---------------------------------------------------------------- rebirth & endings
+const canAscend = S => S.cycle < FINAL_CYCLE && S.run >= goal(S);
+const essenceGain = S => Math.floor(20 * Math.sqrt(S.run / goal(S)) * (1 + 0.1 * memLevel(S, "veil") + 0.1 * W.boonLevel(S, "seal")));
+const startSouls = S => { const l = memLevel(S, "dowry"); return l ? DOWRY[l - 1] : 0; };
+
+function resetRun(S) {
+  S.souls = startSouls(S); S.run = 0; S.clickLevel = 0;
+  S.owned = {}; S.relics = {}; S.buffs = []; S.rituals = {};
+  S.spirit = null; S.nextSpirit = 0;
+}
+function ascend(S) {
+  if (!canAscend(S)) return null;
+  const gain = essenceGain(S);
+  S.essence += gain; S.totalEssence += gain;
+  S.cycle++; S.stats.ascensions++;
+  resetRun(S);
+  W.sync(S);
+  return gain;
+}
+function chooseEnding(S, id) {
+  if (!S.finale.ready || ENDINGS.indexOf(id) < 0) return false;
+  S.endings[id] = true; S.finale.chosen = id;
+  emit(S, { type:"ending", id });
+  checkAchievements(S);
+  return true;
+}
+function newGamePlus(S) {
+  const N = newState();
+  N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
+  N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play };
+  N.lifetime = S.lifetime; N.clicks = S.clicks;
+  N.world = S.world;
+  return N;
+}
+
+// ---------------------------------------------------------------- progress checks
+function checkAchievements(S) {
+  for (const a of ACH) {
+    if (!S.achievements[a.id] && a.check(S)) { S.achievements[a.id] = true; emit(S, { type:"ach", id:a.id }); }
+  }
+}
+function checkStory(S) {
+  const ck = "c" + S.cycle;
+  if (!S.seen[ck]) { S.seen[ck] = true; emit(S, { type:"story", key:ck }); }
+  const p = progress(S);
+  FRAGMENT_AT.forEach((th, i) => {
+    const k = `f${S.cycle}_${i}`;
+    if (p >= th && !S.seen[k]) { S.seen[k] = true; emit(S, { type:"story", key:k }); }
+  });
+  if (S.cycle === FINAL_CYCLE && S.run >= goal(S) && !S.finale.ready) {
+    S.finale.ready = true; emit(S, { type:"finale" });
+  }
+}
+
+function tick(S, dt, now) {
+  now = now == null ? Date.now() : now;
+  S.stats.play += dt;
+  if (S.buffs.length) S.buffs = S.buffs.filter(b => b.until > now);
+  addSouls(S, sps(S, now) * dt);
+  tickSpirit(S, now);
+  if (unlocked(S, "automation") && S.autoOn) {
+    S._auto = (S._auto || 0) + dt;
+    const every = 6 - 1.5 * memLevel(S, "servant2");
+    if (S._auto >= every) { S._auto = 0; autoBuy(S); }
+  }
+  S._t = (S._t || 0) + dt;
+  if (S._t >= 1) { S._t = 0; W.sync(S); checkStory(S); checkAchievements(S); }
+}
+
+function offline(S, now) {
+  const away = Math.max(0, (now - S.lastSave) / 1000);
+  const cap = (4 + 2 * memLevel(S, "vigil") + W.boonLevel(S, "lantern")) * 3600;
+  const rate = Math.min(1, 0.5 + 0.1 * memLevel(S, "dream"));
+  const t = Math.min(away, cap);
+  const gained = spsBase(S) * t * rate;
+  if (away > 30 && gained > 0) addSouls(S, gained);
+  return { away, gained: away > 30 ? gained : 0 };
+}
+
+// ---------------------------------------------------------------- formatting
+const SUFFIX = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+function fmt(n) {
+  if (!isFinite(n)) return "inf";
+  if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
+  if (n >= 1e36) return n.toExponential(2).replace("e+", "e");
+  const tier = Math.floor(Math.log10(n) / 3);
+  return (n / Math.pow(1000, tier)).toFixed(2) + SUFFIX[tier];
+}
+function fmtTime(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`;
+}
+
+const API = {
+  SAVE_VERSION, GENS, GEN_BY_ID, CYCLES, FINAL_CYCLE, MEMORIES, MEM_BY_ID, RITUALS, RELICS, ENDINGS, ACH, MILESTONES, UNLOCK, FRAGMENT_AT,
+  newState, serialize, deserialize, offline, World:W,
+  memLevel, endingsSeen, achCount, goal, progress, unlocked,
+  globalMult, genMult, sps, spsBase, clickPower,
+  genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
+  relicVisible, buyRelic, memCost, memAvailable, buyMemory,
+  reap, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
+  tick, checkStory, checkAchievements, fmt, fmtTime,
+};
+if (typeof module !== "undefined" && module.exports) module.exports = API;
+else root.Core = API;
+})(typeof window !== "undefined" ? window : globalThis);

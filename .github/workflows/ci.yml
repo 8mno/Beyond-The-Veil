@@ -18,3 +18,4 @@ jobs:
       - run: node test_finale.js
       - run: node test_integrity.js
       - run: node test_server.js
+      - run: node test_online.js

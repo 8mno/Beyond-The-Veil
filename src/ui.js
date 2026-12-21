@@ -9,13 +9,16 @@ const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
 const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{} };
+  const p = { qty:1, motion:"auto", rooms:{}, server:"", token:"", online:false };
   try {
     const r = JSON.parse(localStorage.getItem(PKEY));
     if (r) {
       if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
       if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
+      if (typeof r.server === "string" && r.server.length < 200) p.server = r.server;
+      if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
+      p.online = r.online === true && !!p.server && !!p.token;
     }
   } catch (e) { /* defaults */ }
   return p;
@@ -60,6 +63,7 @@ let pickSpirit = null;
 let tab = "reapers", qty = P.qty, lastHtml = "", lastTab = "", roomSel = null;
 
 function save() {
+  if (P.online) return true;   // online: the server owns the state; never overwrite the offline save with it
   S.lastSave = Date.now();
   try {
     const raw = C.serialize(S);
@@ -87,6 +91,104 @@ function card(o) {
 }
 const sealedCard = (icon, title, line) => card({ icon:"lock", title, desc:line, cls:"sealed" });
 function announce(msg) { const el = $("sr-status"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 30); }
+
+// ------------------------------------------------------------ online mode (server-authoritative, Phase 3B)
+// Online, the browser holds a view of the server's state. Actions go to the server; the server's answer replaces S.
+// The local engine keeps ticking only so numbers move smoothly between syncs.
+let inflight = 0, pendingReaps = 0, reapsDuringFlight = 0, srvSpirit = null, netDown = false;
+async function api(method, path, body) {
+  const res = await fetch(P.server.replace(/\/+$/, "") + path, { method, headers:Object.assign({ "Content-Type":"application/json" }, P.token ? { Authorization:"Bearer " + P.token } : {}), body:body ? JSON.stringify(body) : undefined });
+  let j = {}; try { j = await res.json(); } catch (e) { /* non-json */ }
+  return { code:res.status, body:j };
+}
+function adopt(r) {
+  if (!r.body || !r.body.state) return false;
+  let st; try { st = C.deserialize(r.body.state); } catch (e) { return false; }
+  for (let i = 0; i < reapsDuringFlight; i++) C.reap(st, Date.now());   // keep taps made while the request was in flight
+  reapsDuringFlight = 0; S = st; srvSpirit = S.spirit; lastHtml = "";
+  (r.body.events || []).forEach(handle);
+  return true;
+}
+function netError(r, e) {
+  if (r && r.code === 401) { P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); S = loadGame(); lastHtml = ""; return; }
+  if (!netDown) { netDown = true; toast("Cannot reach the server. Retrying..."); }
+}
+async function serverCall(method, path, body) {
+  inflight++;
+  try { const r = await api(method, path, body); if (r.code >= 500 || r.code === 0) throw new Error("server"); netDown = false; return r; }
+  catch (e) { netError(null, e); return null; }
+  finally { inflight--; }
+}
+const ERR_TEXT = { cannot_afford:"You cannot afford that.", cannot_buy:"You cannot buy that yet.", not_ready:"That is not ready yet.", too_fast:"Slow down a little.", no_spirit:"The spirit slipped away.", cannot_send:"That journey cannot start." };
+async function sendAction(body, onOk) {
+  const r = await serverCall("POST", "/api/action", body);
+  if (!r) return;
+  if (r.code === 401) return netError(r);
+  if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
+  adopt(r);
+  if (r.body.ok === false && r.body.error && body.a !== "reap") toast(ERR_TEXT[r.body.error] || "The server refused that.");
+  if (r.body.ok && onOk) onOk(r.body);
+  renderTab(true); renderTop();
+}
+async function flushReaps() {
+  if (!P.online || pendingReaps < 1 || inflight) return;
+  const n = Math.min(60, pendingReaps); pendingReaps -= n; reapsDuringFlight = pendingReaps;
+  const r = await serverCall("POST", "/api/action", { a:"reap", n });
+  if (r && r.code !== 401 && r.code !== 429) adopt(r); else if (r && r.code === 401) netError(r);
+}
+async function syncState() {
+  if (!P.online || inflight || pendingReaps) return;
+  const r = await serverCall("GET", "/api/state");
+  if (r && r.code === 401) return netError(r);
+  if (r) { adopt(r); renderTab(false); }
+}
+// Maps UI actions to server actions. Anything not listed here is UI-only.
+function onlineBody(a, id) {
+  switch (a) {
+    case "gen": return { a:"gen", id, q:qty };
+    case "click": case "auto": case "skip": return { a };
+    case "relic": case "mem": case "room": case "boon": case "ritual": return { a, id };
+    case "send": { const sp = Wd.idleExplorers(S).find(x => x.id === pickSpirit) || Wd.idleExplorers(S)[0]; return sp ? { a:"send", id, spirit:sp.id } : null; }
+    case "claim": case "quest": return { a, spirit:id };
+    default: return undefined;
+  }
+}
+function onlineReaction(a, id, body) {
+  if (a === "claim" && body.claimed) {
+    const e = Wd.EXP_BY_ID[body.claimed.exp], sp = Wd.SPIRIT_BY_ID[id], g = Object.entries(body.claimed.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing";
+    log(`${sp.name} returns (${body.claimed.success ? "success" : "shaken"}): ${g}`, "story");
+    showModal({ kicker:`${sp.name}, ${sp.title}`, title:e.name, text:(body.claimed.success ? e.find : `${sp.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` });
+  } else if (a === "quest" && body.quest) {
+    const sp = Wd.SPIRIT_BY_ID[id];
+    const q = (Wd.QUESTS[id] || []).find(x => x.id === body.quest);
+    if (q) { log(`${sp.name}: ${q.title}`, "story"); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); }
+  } else if (a === "send") { const e = Wd.EXP_BY_ID[id]; toast(`The journey begins. Back in ${C.fmtTime(e.mins * 60)}.`); }
+}
+function connectSheet() {
+  showModal({
+    kicker:"Online mode", title:"Play on a server",
+    html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It starts a <b>fresh account</b>; your offline save is kept untouched and you can switch back at any time.</p>` +
+      `<p class="sheet-line"><label for="srvUrl">Server address</label><br><input id="srvUrl" type="url" value="${P.server.replace(/"/g, "")}" placeholder="https://your-server.example" style="width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit"></p>`,
+    buttons:[{ label:"Connect", cls:"primary plain", keep:true, fn:doConnect }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
+  });
+  setTimeout(() => { const i = $("srvUrl"); if (i) i.focus(); }, 0);
+}
+async function doConnect() {
+  const url = ($("srvUrl").value || "").trim().replace(/\/+$/, "");
+  if (!/^https:\/\/[^\s/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) { toast("Use an https:// address (http only for localhost)."); return; }
+  P.server = url;
+  if (!P.token) {
+    const r = await serverCall("POST", "/api/register");
+    if (!r || !r.body.ok) { toast(r && r.code === 429 ? "Too many accounts from this address. Try later." : "Could not reach that server."); return; }
+    P.token = r.body.token;
+  }
+  P.online = true; saveP(); nextModal();
+  const r = await serverCall("GET", "/api/state");
+  if (!r || !adopt(r)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
+  resetWatch(); toast("Connected. Your progress now lives on the server."); renderTab(true); renderTop();
+}
+function goOffline() { P.online = false; saveP(); S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
+function goOnline() { if (P.server && P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -158,6 +260,7 @@ function ascendSheet() {
   });
 }
 function doAscend() {
+  if (P.online) { sendAction({ a:"ascend" }, () => { flash(); parts.length = 0; resetWatch(); announce("You are reborn."); }); return; }
   if (!C.canAscend(S)) return;
   const gain = C.essenceGain(S);
   C.ascend(S);
@@ -208,7 +311,7 @@ function endingSheet(id) {
   showModal({
     kicker:"Your choice", title:c.label + "?",
     html:`<p class="sheet-gain">${ico(EMBLEM[id])} ${c.consequence}</p><p class="sheet-line">This ending will be recorded. You may return to the Veil afterwards and choose another path.</p>`,
-    buttons:[{ label:"Choose this path", cls:"primary plain", fn:() => C.chooseEnding(S, id) }, { label:"Go back", cls:"plain", fn:showFinale }], esc:1, focus:1,
+    buttons:[{ label:"Choose this path", cls:"primary plain", fn:() => { if (P.online) sendAction({ a:"ending", id }); else C.chooseEnding(S, id); } }, { label:"Go back", cls:"plain", fn:showFinale }], esc:1, focus:1,
   });
 }
 function showEnding(id) {
@@ -246,6 +349,7 @@ function drain() { while (S.queue.length) handle(S.queue.shift()); }
 function flash() { if (lowMotion()) return; const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
 function ascend() { ascendSheet(); }
 function newGamePlus() {
+  if (P.online) { sendAction({ a:"ngplus" }, () => { flash(); parts.length = 0; tab = "reapers"; resetWatch(); roomSel = null; log(ST.NEWGAME, "story"); toast("New Game+ begun."); }); return; }
   S = C.newGamePlus(S);
   flash(); parts.length = 0; lastHtml = ""; tab = "reapers"; resetWatch(); roomSel = null;
   log(ST.NEWGAME, "story"); toast("New Game+ begun.");
@@ -289,6 +393,12 @@ function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
 function act(el) {
   const a = el.dataset.act, id = el.dataset.id, now = Date.now();
+  if (P.online) {
+    const body = onlineBody(a, id);
+    if (body === null) return;
+    if (body) { sendAction(body, b => onlineReaction(a, id, b)); return; }
+    if (a === "save" || a === "export" || a === "import" || a === "reset") { toast("Not available online: the server keeps your save."); return; }
+  }
   switch (a) {
     case "gen": {
       const g = C.GEN_BY_ID[id];
@@ -325,6 +435,9 @@ function act(el) {
     case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
     case "ngplus": newGamePlusSheet(); break;
     case "reset": resetSheet(); break;
+    case "online": connectSheet(); break;
+    case "gooffline": goOffline(); break;
+    case "goonline": goOnline(); break;
   }
   renderTab(true); renderTop();
 }
@@ -592,8 +705,11 @@ function menuHtml() {
   h += card({ act:"import", icon:"fragment", title:"Import save" });
   h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
   h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
+  if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
+  else if (P.server && P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
+  else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: a server keeps your progress. Needs a server address.", cost:"Connect" });
   if (C.endingsSeen(S) > 0) h += card({ act:"ngplus", icon:"ending", title:"Begin New Game+" });
-  h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
+  if (!P.online) h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;
 }
 const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, trophies:trophiesHtml, menu:menuHtml };
@@ -856,10 +972,11 @@ $("tabs").addEventListener("keydown", e => {
 });
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+function reap() { C.reap(S, Date.now()); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
 $("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
 $("spirit").addEventListener("click", e => { if (e.detail === 0) catchSpirit(); });
 function catchSpirit() {
+  if (P.online) { sendAction({ a:"catch" }, b => { if (b.caught) toast(b.caught.kind === "souls" ? `The spirit gifts you ${C.fmt(b.caught.amount)} souls.` : b.caught.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s."); sparkBurst(20); }); return; }
   const r = C.catchSpirit(S, Date.now());
   if (!r) return;
   toast(r.kind === "souls" ? `The spirit gifts you ${C.fmt(r.amount)} souls.` : r.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s.");
@@ -876,10 +993,13 @@ setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
+  if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; }   // online: only the server decides events and spirits
   drain(); watchTick(); renderTop();
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
+setInterval(flushReaps, 800);
+setInterval(syncState, 2500);
 window.addEventListener("beforeunload", save);
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 let lastStill = 0;
@@ -895,8 +1015,9 @@ function announceOffline(off) {
 
 // ------------------------------------------------------------ boot
 resetWatch();
+if (P.online) syncState();
 renderTop(); renderTab(true);
-if (S._offline) announceOffline(S._offline);
+if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }

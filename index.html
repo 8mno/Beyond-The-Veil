@@ -414,6 +414,9 @@ html.low-motion #spirit { animation:none; }
 </div>
 
 <script>
+(function () {
+"use strict";
+var __ns = {};
 // BEYOND THE VEIL - story text
 (function (root) {
 "use strict";
@@ -518,10 +521,39 @@ const ENDINGS = {
 const NEWGAME = "Another life. Another harvest. This time, perhaps, you will remember sooner. The echoes of what you chose follow you, and the dead are a little more willing to be counted.";
 
 root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME, CYCLE_CARDS, SEALED };
-})(typeof window !== "undefined" ? window : globalThis);
+})(__ns);
 
-</script>
-<script>
+var Story = __ns.Story;
+// BEYOND THE VEIL - save integrity helpers (pure, no DOM). Client-side tamper resistance, not security:
+// it stops edits to localStorage and console cheats by casual players. A determined person can read this file.
+// Real protection needs a server that owns the economy.
+(function (root) {
+"use strict";
+const SIG_SALT = "btv|veil|warden|2g|\u2620";
+function sign(str) {   // cyrb53 over salt + data, 53-bit
+  const t = SIG_SALT + str.length + "|" + str + "|" + SIG_SALT;
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const finite = n => typeof n === "number" && isFinite(n);
+// Numbers that cannot be reached by playing: souls beyond lifetime plus the biggest dowry, essence beyond all essence ever earned.
+function plausible(st) {
+  if (![st.souls, st.run, st.lifetime, st.essence, st.totalEssence].every(finite)) return false;
+  if (st.souls < 0 || st.run < 0 || st.essence < 0) return false;
+  if (st.run > st.lifetime * 1.001 + 1) return false;
+  if (st.souls > st.lifetime * 1.001 + 2e7 + 1) return false;
+  if (st.essence > st.totalEssence) return false;
+  return true;
+}
+
+root.Integrity = { sign, plausible };
+if (typeof module !== "undefined" && module.exports) module.exports = root.Integrity;
+})(__ns);
+
+var Integrity = __ns.Integrity;
 // BEYOND THE VEIL - world layer (Phase 2): save migration, Sanctuary, Spirit roster, Chronicle log. No DOM, no Core dependency.
 (function (root) {
 "use strict";
@@ -796,10 +828,9 @@ function buyBoon(S, id) {
 
 root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
 if (typeof module !== "undefined" && module.exports) module.exports = root.World;
-})(typeof window !== "undefined" ? window : globalThis);
+})(__ns);
 
-</script>
-<script>
+var World = __ns.World;
 // BEYOND THE VEIL - core logic (no DOM). Works in the browser and in Node (for simulation).
 (function (root) {
 "use strict";
@@ -1209,10 +1240,9 @@ const API = {
 };
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 else root.Core = API;
-})(typeof window !== "undefined" ? window : globalThis);
+})(__ns);
 
-</script>
-<script>
+var Core = __ns.Core;
 // BEYOND THE VEIL - UI (Phase 2F: blueprint implementation)
 (function () {
 "use strict";
@@ -1243,16 +1273,31 @@ function lowMotion() {
 function applyMotion() { document.documentElement.classList.toggle("low-motion", lowMotion()); }
 applyMotion();
 
+// ------------------------------------------------------------ save integrity
+// Client-side tamper resistance, not security: it stops edits to localStorage and console cheats by casual players.
+// A determined person can still read this file. Real protection needs a server that owns the economy.
+const sign = Integrity.sign, plausible = Integrity.plausible;
+function readSlot(k) {
+  const raw = localStorage.getItem(k); if (!raw) return null;
+  const sig = localStorage.getItem(k + ".sig");
+  if (sig !== null && sig !== sign(raw)) return { bad:true };
+  const st = C.deserialize(raw);
+  return plausible(st) ? { st, raw } : { bad:true };
+}
+function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(k + ".sig", sign(raw)); }
+let tamperNotice = "";
+
 // ------------------------------------------------------------ state
 function loadGame() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const st = C.deserialize(raw);
-      st._offline = C.offline(st, Date.now());
-      return st;
-    }
-  } catch (e) { /* fall through to a fresh game */ }
+  let cur = null, bak = null;
+  try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
+  try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
+  if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
+  if (cur && cur.bad) {
+    try { localStorage.setItem(KEY + ".rejected", localStorage.getItem(KEY) || ""); } catch (e) { /* ignore */ }
+    if (bak && bak.st) { tamperNotice = "Your save failed its integrity check. The previous good save was restored."; bak.st._offline = C.offline(bak.st, Date.now()); return bak.st; }
+    tamperNotice = "Your save failed its integrity check and could not be restored. A new game was started. Import a backup from Settings if you have one.";
+  }
   return C.newState();
 }
 let S = loadGame();
@@ -1261,7 +1306,12 @@ let tab = "reapers", qty = P.qty, lastHtml = "", lastTab = "", roomSel = null;
 
 function save() {
   S.lastSave = Date.now();
-  try { localStorage.setItem(KEY, C.serialize(S)); return true; } catch (e) { return false; }
+  try {
+    const raw = C.serialize(S);
+    if (!plausible(S)) return false;   // never write numbers that play cannot reach
+    try { const prev = readSlot(KEY); if (prev && prev.st) writeSlot(KEY + ".bak", prev.raw); } catch (e) { /* no backup this time */ }
+    writeSlot(KEY, raw); return true;
+  } catch (e) { return false; }
 }
 
 // ------------------------------------------------------------ small view helpers
@@ -1376,7 +1426,7 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
-      localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
 }
@@ -1477,7 +1527,7 @@ function exportSave() {
 function importSave() {
   const s = prompt("Paste your save:");
   if (!s) return;
-  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
+  try { const st = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); if (!plausible(st)) { toast("That save failed its integrity check."); return; } S = st; S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
   catch (e) { toast("That save could not be read."); }
 }
 function setTab(id) { tab = id; renderTab(true); renderTabs(); }
@@ -2094,9 +2144,11 @@ renderTop(); renderTab(true);
 if (S._offline) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
+if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }
 
 })();
 
+})();
 </script>
 </body>
 </html>

@@ -17,3 +17,6 @@ No dependencies (Node 18+). Needs a host that can run a Node process and keep a 
 Rules enforced: time comes from the server clock; offline gains use the engine's cap; reaping is capped at 25/s sustained; 20 actions/s per account; request bodies capped at 2 KB.
 
 Limits: accounts are anonymous tokens (lose the token, lose the account); storage is one JSON file per player; there is no leaderboard or recovery flow yet. Behind a reverse proxy, forward the client address if you rely on the register limit.
+
+## Deploying on Railway
+`package.json` provides `npm start`. Create a service from this repo, attach a volume at `/data`, and set `DATA_DIR=/data` and `ALLOWED_ORIGIN=https://8mno.github.io`. Railway supplies `PORT`.

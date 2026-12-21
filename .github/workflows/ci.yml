@@ -1,0 +1,18 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-save jsdom
+      - name: Built index.html is up to date
+        run: python3 build.py && git diff --exit-code index.html
+      - run: node test_saves.js
+      - run: node test_ui.js
+      - run: node test_finale.js

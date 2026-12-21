@@ -46,8 +46,9 @@ let n = 0; const ok = m => { n++; console.log("ok -", m); };
   assert.ok(w.document.querySelector('[data-act="claim"]'), "board should be the default room when a trip has returned"); ok("default room is the one needing attention (returned expedition)");
 
   await room("board"); assert.ok(/How expeditions work/.test(body()) && /risk/i.test(body()) && /RETURNED/.test(body())); ok("expedition board explains rules and shows risk and status");
+  const realRandom = w.Math.random; w.Math.random = () => 0.99;   // expedition risk is random: force success so the test is deterministic
   click(w.document.querySelector('[data-act="claim"]')); await sleep(100);
-  assert.ok(!$("modal").hidden); assert.ok(saved().world.explored.gravewalk >= 1 && saved().world.expeditions.length === 0); await closeModals(); ok("claiming an expedition opens dialogue and saves the result");
+  assert.ok(!$("modal").hidden); assert.ok(saved().world.explored.gravewalk >= 1 && saved().world.expeditions.length === 0); w.Math.random = realRandom; await closeModals(); ok("claiming an expedition opens dialogue and saves the result");
 
   await room("quarters"); assert.ok(/Morrow/.test(body())); 
   click(w.document.querySelector('[data-act="quest"]:not([disabled])')); await sleep(100);

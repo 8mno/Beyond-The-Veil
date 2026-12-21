@@ -14,6 +14,18 @@ No dependencies (Node 18+). Needs a host that can run a Node process and keep a 
 | `GET /api/state` | brings the account up to server time, returns the state |
 | `POST /api/action` | `{a, ...}`: `reap{n}`, `catch`, `gen{id,q}`, `click`, `relic{id}`, `mem{id}`, `ritual{id}`, `room{id}`, `boon{id}`, `send{id,spirit}`, `claim{spirit}`, `quest{spirit}`, `auto`, `skip`, `ascend`, `ending{id}`, `ngplus` |
 
+### Accounts and leaderboard
+| Endpoint | |
+|---|---|
+| `POST /api/signup` | `{username, password}` creates an account (3-16 letters, digits, `_`; password 8-72 chars) |
+| `POST /api/account` | claims a username for the current guest account (progress is kept) |
+| `POST /api/login` | `{username, password}` returns a new session token; 5 wrong tries per name or 20 per address locks for 15 minutes |
+| `POST /api/logout` | revokes only the calling session (up to 5 sessions per account) |
+| `GET /api/me` | the signed-in username |
+| `GET /api/leaderboard` | public top 50 by New Game+, endings, cycle, lifetime souls. Only accounts with a username appear. Cached 30 s. |
+
+Passwords are hashed with scrypt and a random salt. There is **no email, so no password reset**: a forgotten password means a lost account. Rankings are trustworthy because the server owns every number.
+
 Rules enforced: time comes from the server clock; offline gains use the engine's cap; reaping is capped at 25/s sustained; 20 actions/s per account; request bodies capped at 2 KB.
 
 Limits: accounts are anonymous tokens (lose the token, lose the account); storage is one JSON file per player; there is no leaderboard or recovery flow yet. Behind a reverse proxy, forward the client address if you rely on the register limit.

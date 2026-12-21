@@ -20,3 +20,4 @@ jobs:
       - run: node test_server.js
       - run: node test_online.js
       - run: node test_accounts.js
+      - run: node test_accounts_ui.js

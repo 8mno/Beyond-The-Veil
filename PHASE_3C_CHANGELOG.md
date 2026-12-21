@@ -6,4 +6,4 @@
 - Old single-token accounts still load (`tokenHash` migrates to `tokens`).
 - 18 tests in `test_accounts.js` (CI).
 - Limits: no email, so no password reset; no profanity filter on names beyond the reserved list; the leaderboard reads stored state, so it updates as players sync.
-- Client screens and a Rankings tab are the next PR.
+

@@ -9,7 +9,7 @@ const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
 const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, server:"", token:"", online:false };
+  const p = { qty:1, motion:"auto", rooms:{}, server:"", token:"", online:false, username:"" };
   try {
     const r = JSON.parse(localStorage.getItem(PKEY));
     if (r) {
@@ -18,6 +18,7 @@ const P = (function () {
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
       if (typeof r.server === "string" && r.server.length < 200) p.server = r.server;
       if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
+      if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
       p.online = r.online === true && !!p.server && !!p.token;
     }
   } catch (e) { /* defaults */ }
@@ -164,30 +165,85 @@ function onlineReaction(a, id, body) {
     if (q) { log(`${sp.name}: ${q.title}`, "story"); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); }
   } else if (a === "send") { const e = Wd.EXP_BY_ID[id]; toast(`The journey begins. Back in ${C.fmtTime(e.mins * 60)}.`); }
 }
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const AUTH_ERR = { bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
+const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
   showModal({
     kicker:"Online mode", title:"Play on a server",
-    html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It starts a <b>fresh account</b>; your offline save is kept untouched and you can switch back at any time.</p>` +
-      `<p class="sheet-line"><label for="srvUrl">Server address</label><br><input id="srvUrl" type="url" value="${P.server.replace(/"/g, "")}" placeholder="https://your-server.example" style="width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit"></p>`,
-    buttons:[{ label:"Connect", cls:"primary plain", keep:true, fn:doConnect }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
+    html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
+      `<p class="sheet-line"><label for="srvUrl">Server address</label><br><input id="srvUrl" type="url" value="${esc(P.server)}" placeholder="https://your-server.example" style="${FIELD}"></p>` +
+      `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
+      `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` +
+      `<p class="sheet-line dim small">There is no email, so a forgotten password cannot be reset. Keep it safe.</p>`,
+    buttons:[{ label:"Log in", cls:"primary plain", keep:true, fn:() => doConnect("login") }, { label:"Create account", cls:"plain", keep:true, fn:() => doConnect("signup") },
+      { label:"Play as guest (not ranked)", cls:"plain", keep:true, fn:() => doConnect("guest") }, { label:"Cancel", cls:"plain" }], esc:3, focus:0,
   });
   setTimeout(() => { const i = $("srvUrl"); if (i) i.focus(); }, 0);
 }
-async function doConnect() {
-  const url = ($("srvUrl").value || "").trim().replace(/\/+$/, "");
+async function doConnect(mode) {
+  const url = ($("srvUrl").value || "").trim().replace(/\/+$/, ""), user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
   if (!/^https:\/\/[^\s/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) { toast("Use an https:// address (http only for localhost)."); return; }
+  if (mode !== "guest" && (!user || !pass)) { toast("Enter a username and password."); return; }
+  const prev = { server:P.server, token:P.token, username:P.username };
   P.server = url;
-  if (!P.token) {
-    const r = await serverCall("POST", "/api/register");
-    if (!r || !r.body.ok) { toast(r && r.code === 429 ? "Too many accounts from this address. Try later." : "Could not reach that server."); return; }
-    P.token = r.body.token;
+  const reuseGuest = mode === "guest" && P.token && !P.username;
+  if (!reuseGuest) {
+    const path = mode === "login" ? "/api/login" : mode === "signup" ? "/api/signup" : "/api/register";
+    const r = await serverCall("POST", path, mode === "guest" ? undefined : { username:user, password:pass });
+    if (!r || !r.body.ok) { Object.assign(P, prev); toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach that server."); return; }
+    P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user);
   }
   P.online = true; saveP(); nextModal();
-  const r = await serverCall("GET", "/api/state");
-  if (!r || !adopt(r)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
-  resetWatch(); toast("Connected. Your progress now lives on the server."); renderTab(true); renderTop();
+  const st = await serverCall("GET", "/api/state");
+  if (!st || !adopt(st)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
+  board = null; resetWatch(); toast(P.username ? `Signed in as ${P.username}.` : "Connected as a guest."); renderTab(true); renderTop();
 }
-function goOffline() { P.online = false; saveP(); S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
+function claimSheet() {
+  showModal({
+    kicker:"Join the rankings", title:"Create your account",
+    html:`<p class="sheet-line">Your current progress stays. Choosing a name puts you on the Rankings tab and lets you log in from another device.</p>` +
+      `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" style="${FIELD}"></p>` +
+      `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="new-password" maxlength="72" style="${FIELD}"></p>` +
+      `<p class="sheet-line dim small">No email, so no password reset.</p>`,
+    buttons:[{ label:"Create account", cls:"primary plain", keep:true, fn:doClaim }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
+  });
+  setTimeout(() => { const i = $("accUser"); if (i) i.focus(); }, 0);
+}
+async function doClaim() {
+  const user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
+  if (!user || !pass) { toast("Enter a username and password."); return; }
+  const r = await serverCall("POST", "/api/account", { username:user, password:pass });
+  if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
+  P.username = r.body.username; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
+}
+async function doLogout() {
+  await serverCall("POST", "/api/logout", {});
+  if (tab === "rankings") tab = "reapers"; P.token = ""; P.username = ""; P.online = false; saveP(); S = loadGame(); lastHtml = ""; board = null; resetWatch(); toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
+}
+// ---- rankings
+let board = null, boardAt = 0, boardBusy = false;
+async function refreshBoard(force) {
+  if (!P.online || boardBusy || (!force && Date.now() - boardAt < 30000)) return;
+  boardBusy = true;
+  const r = await serverCall("GET", "/api/leaderboard");
+  boardBusy = false; boardAt = Date.now();
+  if (r && r.body && r.body.ok) { board = r.body; if (tab === "rankings") renderTab(true); }
+}
+function rankingsHtml() {
+  refreshBoard(false);
+  let h = `<div class="intro"><b>Rankings.</b> Ordered by New Game+, endings, cycle, then lifetime souls. The server owns every number, so every row is earned.</div>`;
+  if (!P.username) h += `<div class="intro">You are playing as a guest and are not listed. Create an account in Settings to join.</div>`;
+  if (!board) return h + `<div class="note">Loading the rankings...</div>`;
+  if (!board.top.length) return h + `<div class="note">Nobody is ranked yet. Be the first.</div>`;
+  for (const r of board.top) {
+    h += card({ icon:r.rank === 1 ? "crown" : "soul", title:`#${r.rank} ${esc(r.name)}${r.you ? " (you)" : ""}`, desc:`Cycle ${R[Math.max(1, Math.min(5, r.cycle | 0))]} · ${r.endings | 0} of 3 endings${r.ngPlus ? " · New Game+ " + (r.ngPlus | 0) : ""}`, cost:C.fmt(Number(r.lifetime) || 0), costNote:"lifetime souls", cls:r.you ? "maxed" : "" });
+  }
+  if (board.me && !board.top.some(r => r.you)) h += `<div class="note">You are ranked #${board.me.rank | 0} of ${board.total | 0}.</div>`;
+  else h += `<div class="note">${board.total | 0} ranked player${board.total === 1 ? "" : "s"}.</div>`;
+  return h;
+}
+function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
 function goOnline() { if (P.server && P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
@@ -436,6 +492,8 @@ function act(el) {
     case "ngplus": newGamePlusSheet(); break;
     case "reset": resetSheet(); break;
     case "online": connectSheet(); break;
+    case "claimname": claimSheet(); break;
+    case "logout": doLogout(); return;
     case "gooffline": goOffline(); break;
     case "goonline": goOnline(); break;
   }
@@ -450,6 +508,7 @@ const TABS = [
   { id:"rituals",   label:"Rituals",    icon:"ritual",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
   { id:"sanctuary", label:"Sanctuary",  icon:"region",   open:() => true },
   { id:"chronicle", label:"Chronicle",  icon:"fragment", open:() => true },
+  { id:"rankings",  label:"Rankings",   icon:"crown",    open:() => P.online,                 hint:"Rankings need online play. Connect in Settings." },
   { id:"trophies",  label:"Legacies",   icon:"star",     open:() => true },
   { id:"menu",      label:"Settings",   icon:"sliders",  open:() => true },
 ];
@@ -705,6 +764,8 @@ function menuHtml() {
   h += card({ act:"import", icon:"fragment", title:"Import save" });
   h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
   h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
+  if (P.online && !P.username) h += card({ act:"claimname", icon:"crown", title:"Create an account", desc:"Pick a name to join the Rankings and log in from other devices. Your progress stays." });
+  if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
   else if (P.server && P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
   else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: a server keeps your progress. Needs a server address.", cost:"Connect" });
@@ -712,7 +773,7 @@ function menuHtml() {
   if (!P.online) h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;
 }
-const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, trophies:trophiesHtml, menu:menuHtml };
+const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, rankings:rankingsHtml, trophies:trophiesHtml, menu:menuHtml };
 
 function renderTabs() {
   const att = attentionTotal();

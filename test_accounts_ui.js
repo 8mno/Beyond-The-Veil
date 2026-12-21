@@ -22,7 +22,7 @@ srv.listen(0, "127.0.0.1", async () => {
     await sleep(600);
     assert.ok(!w.document.querySelector('[data-tab="rankings"]').matches("[aria-selected=true]")); ok("rankings tab exists but is locked while offline");
     click(w.document.querySelector('[data-tab="menu"]')); await sleep(300); click(w.document.querySelector('[data-act="online"]')); await sleep(100);
-    assert.ok(!$("modal").hidden && $("accUser") && $("accPass") && $("srvUrl")); ok("Play online opens a sheet with server, username and password");
+    assert.ok(!$("modal").hidden && $("accUser") && $("accPass") && /^https:\/\/.+/.test($("srvUrl").value) && $("srvUrl").closest("details")); ok("Play online opens a sheet with the official server already filled in (under Advanced), plus username and password");
     $("srvUrl").value = base; $("accUser").value = "Moonlit"; $("accPass").value = "short"; btn("Create account").click(); await sleep(400);
     assert.ok(!$("modal").hidden && !prefs().online); ok("a weak password keeps the sheet open and stays offline");
     $("accPass").value = "correct horse battery"; btn("Create account").click(); await sleep(900); await closeStory();

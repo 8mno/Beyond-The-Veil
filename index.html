@@ -296,6 +296,7 @@ html.low-motion #spirit { animation:none; }
   *,*:before,*:after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
 .card-icon .icon { width:26px; height:26px; stroke-width:2.6; }
+.sheet-line summary { cursor:pointer; color:var(--dim); font-size:13px; min-height:32px; }
 
 </style>
 </head>
@@ -1249,6 +1250,7 @@ var Core = __ns.Core;
 const C = Core, ST = Story, Wd = Core.World;
 const $ = id => document.getElementById(id);
 const KEY = "soulHarvest_v2";
+const DEFAULT_SERVER = "https://veil-server-production-54a3cab2.up.railway.app";   // the official server; players can override it under Advanced
 const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the game save
 const R = ST.ROMAN;
 
@@ -1417,7 +1419,7 @@ function connectSheet() {
   showModal({
     kicker:"Online mode", title:"Play on a server",
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
-      `<p class="sheet-line"><label for="srvUrl">Server address</label><br><input id="srvUrl" type="url" value="${esc(P.server)}" placeholder="https://your-server.example" style="${FIELD}"></p>` +
+      `<details class="sheet-line"><summary>Server address (advanced, already filled in)</summary><input id="srvUrl" type="url" aria-label="Server address" value="${esc(P.server || DEFAULT_SERVER)}" style="${FIELD}"></details>` +
       `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
       `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` +
       `<p class="sheet-line dim small">There is no email, so a forgotten password cannot be reset. Keep it safe.</p>`,
@@ -2013,7 +2015,7 @@ function menuHtml() {
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
   else if (P.server && P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
-  else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: a server keeps your progress. Needs a server address.", cost:"Connect" });
+  else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: the server keeps your progress. Log in or create an account, no address needed.", cost:"Connect" });
   if (C.endingsSeen(S) > 0) h += card({ act:"ngplus", icon:"ending", title:"Begin New Game+" });
   if (!P.online) h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;

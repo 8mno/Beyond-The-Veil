@@ -24,17 +24,65 @@ function createServer(opts) {
 
   function persist(p) {
     const tmp = fileOf(p.id) + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ id:p.id, tokenHash:p.tokenHash, state:C.serialize(p.S), last:p.last }));
+    fs.writeFileSync(tmp, JSON.stringify({ id:p.id, tokens:p.tokens, username:p.username || null, display:p.display || null, pw:p.pw || null, state:C.serialize(p.S), last:p.last }));
     fs.renameSync(tmp, fileOf(p.id));
   }
   function load(id) {
     if (players.has(id)) return players.get(id);
     if (!/^[a-f0-9]{16}$/.test(id) || !fs.existsSync(fileOf(id))) return null;
     const d = JSON.parse(fs.readFileSync(fileOf(id), "utf8"));
-    const p = { id, tokenHash:d.tokenHash, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
+    const p = { id, tokens:d.tokens || [d.tokenHash], username:d.username || null, display:d.display || null, pw:d.pw || null, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
     players.set(id, p); return p;
   }
   function countAccounts() { return fs.readdirSync(dataDir).filter(f => f.endsWith(".json")).length; }
+
+  // ---- accounts: unique usernames, scrypt password hashes, up to 5 login sessions per account
+  const names = new Map();   // lowercase username -> id
+  for (const f of fs.readdirSync(dataDir).filter(f => f.endsWith(".json"))) {
+    try { const d = JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); if (d.username) names.set(d.username, d.id); } catch (e) { /* skip unreadable file */ }
+  }
+  const RESERVED = new Set(["admin", "administrator", "moderator", "mod", "system", "server", "support", "warden", "vael", "null", "undefined", "root"]);
+  function checkCreds(username, password) {
+    if (typeof username !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(username)) return "bad_username";
+    if (RESERVED.has(username.toLowerCase())) return "reserved_username";
+    if (typeof password !== "string" || password.length < 8 || password.length > 72) return "bad_password";
+    if (password.toLowerCase() === username.toLowerCase()) return "bad_password";
+    return null;
+  }
+  function hashPw(pw) { const salt = crypto.randomBytes(16); return salt.toString("hex") + ":" + crypto.scryptSync(pw, salt, 32).toString("hex"); }
+  function checkPw(pw, stored) {
+    const [salt, h] = String(stored || "").split(":"); if (!salt || !h) return false;
+    const a = crypto.scryptSync(pw, Buffer.from(salt, "hex"), 32), b = Buffer.from(h, "hex");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  function newSession(p) { const secret = crypto.randomBytes(32).toString("hex"); p.tokens = p.tokens.concat(hash(secret)).slice(-5); return p.id + "." + secret; }
+  function claimName(p, username, password) {
+    const err = checkCreds(username, password); if (err) return err;
+    const key = username.toLowerCase(); if (names.has(key)) return "username_taken";
+    if (p.username) return "already_has_account";
+    p.username = key; p.display = username; p.pw = hashPw(password); names.set(key, p.id); return null;
+  }
+  const fails = new Map();   // login failure log: "u:name" and "ip:addr" -> timestamps
+  function tooManyFails(key, now, max) { const l = (fails.get(key) || []).filter(t => now - t < 15 * 60e3); fails.set(key, l); return l.length >= max; }
+  function addFail(key, now) { const l = fails.get(key) || []; l.push(now); fails.set(key, l); }
+
+  // ---- leaderboard (public): only accounts that chose a username. Cached for 30 s.
+  let boardCache = { at:0, rows:[] };
+  function leaderboard(now) {
+    if (now - boardCache.at < 30e3) return boardCache.rows;
+    const rows = [];
+    for (const f of fs.readdirSync(dataDir).filter(f => f.endsWith(".json"))) {
+      try {
+        const d = JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); if (!d.username) continue;
+        const live = players.get(d.id); const S = live ? live.S : C.deserialize(d.state);
+        rows.push({ id:d.id, name:(live && live.display) || d.display || d.username, lifetime:Math.floor(S.lifetime), cycle:S.cycle, endings:C.endingsSeen(S), ngPlus:S.ngPlus || 0 });
+      } catch (e) { /* skip */ }
+    }
+    rows.sort((a, b) => (b.ngPlus - a.ngPlus) || (b.endings - a.endings) || (b.cycle - a.cycle) || (b.lifetime - a.lifetime));
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    boardCache = { at:now, rows };
+    return rows;
+  }
 
   // Bring a player's state up to the server's clock. The client's clock is never consulted.
   function advance(p, now) {
@@ -99,8 +147,10 @@ function createServer(opts) {
   function auth(req) {
     const m = /^Bearer ([a-f0-9]{16})\.([a-f0-9]{64})$/.exec(req.headers.authorization || ""); if (!m) return null;
     const p = load(m[1]); if (!p) return null;
-    const a = Buffer.from(hash(m[2])), b = Buffer.from(p.tokenHash);
-    return a.length === b.length && crypto.timingSafeEqual(a, b) ? p : null;
+    const a = Buffer.from(hash(m[2]));
+    const hit = p.tokens.some(t => { const b = Buffer.from(t); return a.length === b.length && crypto.timingSafeEqual(a, b); });
+    if (hit) req.secretHash = hash(m[2]);
+    return hit ? p : null;
   }
 
   const registerLog = new Map();   // ip -> timestamps, to slow account farming
@@ -115,7 +165,7 @@ function createServer(opts) {
       log.push(now); registerLog.set(ip, log);
       const id = crypto.randomBytes(8).toString("hex"), token = crypto.randomBytes(32).toString("hex");
       const S = C.newState(); S.lastSave = now;
-      const p = { id, tokenHash:hash(token), S, last:now, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:now };
+      const p = { id, tokens:[hash(token)], username:null, pw:null, S, last:now, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:now };
       players.set(id, p); persist(p);
       return send(res, 200, { ok:true, id, token:id + "." + token, state:C.serialize(S), serverTime:now });
     }
@@ -135,6 +185,56 @@ function createServer(opts) {
         persist(p);
         return send(res, 200, Object.assign(snapshot(p, r.extra), { ok:r.ok, error:r.error }));
       });
+    }
+    const ipOf = req => req.socket.remoteAddress || "?";
+    if (req.method === "POST" && url === "/api/signup") {
+      return readBody(req, (err, body) => {
+        if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });
+        const ip = ipOf(req), log = (registerLog.get(ip) || []).filter(t => now - t < 3600e3);
+        if (log.length >= 10) return send(res, 429, { ok:false, error:"rate_limited" });
+        if (countAccounts() >= MAX_ACCOUNTS) return send(res, 503, { ok:false, error:"server_full" });
+        const id = crypto.randomBytes(8).toString("hex"), S = C.newState(); S.lastSave = now;
+        const p = { id, tokens:[], username:null, display:null, pw:null, S, last:now, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:now };
+        const e = claimName(p, body.username, body.password); if (e) return send(res, e === "username_taken" ? 409 : 400, { ok:false, error:e });
+        log.push(now); registerLog.set(ip, log);
+        const token = newSession(p); players.set(id, p); persist(p); boardCache.at = 0;
+        send(res, 200, { ok:true, id, token, username:p.display, state:C.serialize(S), serverTime:now });
+      });
+    }
+    if (req.method === "POST" && url === "/api/login") {
+      return readBody(req, (err, body) => {
+        if (err || !body || typeof body.username !== "string" || typeof body.password !== "string") return send(res, 400, { ok:false, error:"bad_json" });
+        const key = body.username.toLowerCase(), ip = ipOf(req);
+        if (tooManyFails("u:" + key, now, 5) || tooManyFails("ip:" + ip, now, 20)) return send(res, 429, { ok:false, error:"rate_limited" });
+        const id = names.get(key), p = id ? load(id) : null;
+        const good = checkPw(body.password.slice(0, 72), p ? p.pw : "00:00");   // always do the work, so timing does not reveal whether a name exists
+        if (!p || !good) { addFail("u:" + key, now); addFail("ip:" + ip, now); return send(res, 401, { ok:false, error:"invalid_login" }); }
+        fails.delete("u:" + key);
+        const token = newSession(p); advance(p, now); persist(p);
+        send(res, 200, Object.assign(snapshot(p), { token, id:p.id, username:p.display }));
+      });
+    }
+    if (req.method === "POST" && url === "/api/account") {
+      const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
+      return readBody(req, (err, body) => {
+        if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });
+        const e = claimName(p, body.username, body.password); if (e) return send(res, e === "username_taken" ? 409 : 400, { ok:false, error:e });
+        persist(p); boardCache.at = 0; send(res, 200, { ok:true, username:p.display });
+      });
+    }
+    if (req.method === "POST" && url === "/api/logout") {
+      const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
+      p.tokens = p.tokens.filter(t => t !== req.secretHash); persist(p); return send(res, 200, { ok:true });
+    }
+    if (req.method === "GET" && url === "/api/me") {
+      const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
+      return send(res, 200, { ok:true, id:p.id, username:p.display || null });
+    }
+    if (req.method === "GET" && url === "/api/leaderboard") {
+      const rows = leaderboard(now), me = auth(req);
+      const top = rows.slice(0, 50).map(r => ({ rank:r.rank, name:r.name, lifetime:r.lifetime, cycle:r.cycle, endings:r.endings, ngPlus:r.ngPlus, you:!!(me && me.id === r.id) }));
+      const mine = me ? rows.find(r => r.id === me.id) : null;
+      return send(res, 200, { ok:true, total:rows.length, top, me:mine ? { rank:mine.rank, name:mine.name, lifetime:mine.lifetime } : null });
     }
     send(res, 404, { ok:false, error:"not_found" });
   });

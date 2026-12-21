@@ -16,3 +16,4 @@ jobs:
       - run: node test_saves.js
       - run: node test_ui.js
       - run: node test_finale.js
+      - run: node test_integrity.js

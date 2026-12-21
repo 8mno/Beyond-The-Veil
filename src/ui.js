@@ -28,16 +28,31 @@ function lowMotion() {
 function applyMotion() { document.documentElement.classList.toggle("low-motion", lowMotion()); }
 applyMotion();
 
+// ------------------------------------------------------------ save integrity
+// Client-side tamper resistance, not security: it stops edits to localStorage and console cheats by casual players.
+// A determined person can still read this file. Real protection needs a server that owns the economy.
+const sign = Integrity.sign, plausible = Integrity.plausible;
+function readSlot(k) {
+  const raw = localStorage.getItem(k); if (!raw) return null;
+  const sig = localStorage.getItem(k + ".sig");
+  if (sig !== null && sig !== sign(raw)) return { bad:true };
+  const st = C.deserialize(raw);
+  return plausible(st) ? { st, raw } : { bad:true };
+}
+function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(k + ".sig", sign(raw)); }
+let tamperNotice = "";
+
 // ------------------------------------------------------------ state
 function loadGame() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const st = C.deserialize(raw);
-      st._offline = C.offline(st, Date.now());
-      return st;
-    }
-  } catch (e) { /* fall through to a fresh game */ }
+  let cur = null, bak = null;
+  try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
+  try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
+  if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
+  if (cur && cur.bad) {
+    try { localStorage.setItem(KEY + ".rejected", localStorage.getItem(KEY) || ""); } catch (e) { /* ignore */ }
+    if (bak && bak.st) { tamperNotice = "Your save failed its integrity check. The previous good save was restored."; bak.st._offline = C.offline(bak.st, Date.now()); return bak.st; }
+    tamperNotice = "Your save failed its integrity check and could not be restored. A new game was started. Import a backup from Settings if you have one.";
+  }
   return C.newState();
 }
 let S = loadGame();
@@ -46,7 +61,12 @@ let tab = "reapers", qty = P.qty, lastHtml = "", lastTab = "", roomSel = null;
 
 function save() {
   S.lastSave = Date.now();
-  try { localStorage.setItem(KEY, C.serialize(S)); return true; } catch (e) { return false; }
+  try {
+    const raw = C.serialize(S);
+    if (!plausible(S)) return false;   // never write numbers that play cannot reach
+    try { const prev = readSlot(KEY); if (prev && prev.st) writeSlot(KEY + ".bak", prev.raw); } catch (e) { /* no backup this time */ }
+    writeSlot(KEY, raw); return true;
+  } catch (e) { return false; }
 }
 
 // ------------------------------------------------------------ small view helpers
@@ -161,7 +181,7 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
-      localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
 }
@@ -262,7 +282,7 @@ function exportSave() {
 function importSave() {
   const s = prompt("Paste your save:");
   if (!s) return;
-  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
+  try { const st = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); if (!plausible(st)) { toast("That save failed its integrity check."); return; } S = st; S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
   catch (e) { toast("That save could not be read."); }
 }
 function setTab(id) { tab = id; renderTab(true); renderTabs(); }
@@ -879,5 +899,6 @@ renderTop(); renderTab(true);
 if (S._offline) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
+if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }
 
 })();

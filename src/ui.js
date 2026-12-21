@@ -1,10 +1,32 @@
-// BEYOND THE VEIL - UI
+// BEYOND THE VEIL - UI (Phase 2F: blueprint implementation)
 (function () {
 "use strict";
-const C = Core, ST = Story;
+const C = Core, ST = Story, Wd = Core.World;
 const $ = id => document.getElementById(id);
 const KEY = "soulHarvest_v2";
+const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the game save
 const R = ST.ROMAN;
+
+// ------------------------------------------------------------ ui prefs (separate from the save)
+const P = (function () {
+  const p = { qty:1, motion:"auto", rooms:{} };
+  try {
+    const r = JSON.parse(localStorage.getItem(PKEY));
+    if (r) {
+      if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
+      if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
+      if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
+    }
+  } catch (e) { /* defaults */ }
+  return p;
+})();
+function saveP() { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* ignore */ } }
+function lowMotion() {
+  if (P.motion === "on") return true;
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+}
+function applyMotion() { document.documentElement.classList.toggle("low-motion", lowMotion()); }
+applyMotion();
 
 // ------------------------------------------------------------ state
 function loadGame() {
@@ -20,12 +42,31 @@ function loadGame() {
 }
 let S = loadGame();
 let pickSpirit = null;
-let tab = "reapers", qty = 1, lastHtml = "", lastTab = "";
+let tab = "reapers", qty = P.qty, lastHtml = "", lastTab = "", roomSel = null;
 
 function save() {
   S.lastSave = Date.now();
   try { localStorage.setItem(KEY, C.serialize(S)); return true; } catch (e) { return false; }
 }
+
+// ------------------------------------------------------------ small view helpers
+const ico = (n, c) => `<svg class="icon${c ? " " + c : ""}" aria-hidden="true" focusable="false"><use href="#i-${n}"/></svg>`;
+const TAGS = { perm:["PERMANENT", "star"], run:["THIS RUN", "soul"], temp:["TEMPORARY", "clock"] };
+const tagHtml = k => k ? `<span class="tag ${k}">${ico(TAGS[k][1])}${TAGS[k][0]}</span>` : "";
+const RES_ICON = { essence:"essence", shards:"shard", fragments:"fragment", marks:"mark" };
+const RES_NAME = { essence:"Essence", shards:"Shards", fragments:"Fragments", marks:"Marks" };
+const exact = n => Math.floor(n).toLocaleString("en-US");
+const needMore = c => `Need ${C.fmt(Math.max(0, c - S.souls))} more`;
+function card(o) {
+  const cost = o.cost != null ? `<span class="card-cost">${o.cost}${o.costNote ? `<small>${o.costNote}</small>` : ""}</span>` : "";
+  const head = `<span class="card-head"><span class="card-icon">${ico(o.icon || "soul")}</span><span class="card-title"><span class="card-name">${o.title}${tagHtml(o.tag)}</span>${o.desc ? `<span class="card-desc">${o.desc}</span>` : ""}</span>${cost}</span>`;
+  const foot = o.foot ? `<span class="card-foot">${o.foot}</span>` : "";
+  const cls = "card " + (o.cls || "");
+  if (o.act) return `<button class="${cls}" data-act="${o.act}" data-id="${o.id || ""}"${o.q != null ? ` data-q="${o.q}"` : ""}${o.disabled ? " disabled" : ""}>${head}${foot}</button>`;
+  return `<div class="${cls}">${head}${foot}</div>`;
+}
+const sealedCard = (icon, title, line) => card({ icon:"lock", title, desc:line, cls:"sealed" });
+function announce(msg) { const el = $("sr-status"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 30); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -40,21 +81,88 @@ function toast(msg, cls) {
   $("toasts").appendChild(t);
   setTimeout(() => t.remove(), cls === "story" ? 9000 : 5000);
 }
-const modalQueue = []; let modalOpen = false;
+// A modal is {kicker,title,text|html,buttons:[{label,sub,icon,cls,fn,keep}],esc,focus}. `esc` = index of the button Escape presses.
+const modalQueue = []; let modalOpen = false, modalOpener = null, curModal = null;
 function showModal(m) { modalQueue.push(m); if (!modalOpen) nextModal(); }
 function nextModal() {
   const m = modalQueue.shift();
-  if (!m) { modalOpen = false; $("modal").hidden = true; return; }
-  modalOpen = true; $("modal").hidden = false;
+  if (!m) {
+    modalOpen = false; curModal = null; $("modal").hidden = true;
+    if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus(); } catch (e) { /* ignore */ } }
+    modalOpener = null; return;
+  }
+  if (!modalOpen) modalOpener = document.activeElement;
+  modalOpen = true; curModal = m; $("modal").hidden = false;
   $("mkicker").textContent = m.kicker || "";
   $("mtitle").textContent = m.title || "";
-  $("mtext").textContent = m.text || "";
+  const mt = $("mtext");
+  if (m.html) { mt.innerHTML = m.html; mt.classList.add("rich"); } else { mt.textContent = m.text || ""; mt.classList.remove("rich"); }
   const b = $("mbtns"); b.innerHTML = "";
-  (m.buttons || [{ label:"Continue" }]).forEach(btn => {
+  const btns = m.buttons || [{ label:"Continue" }];
+  m.esc = m.esc != null ? m.esc : (btns.length === 1 ? 0 : -1);
+  btns.forEach(btn => {
     const el = document.createElement("button");
-    el.innerHTML = btn.label + (btn.sub ? `<small>${btn.sub}</small>` : "");
+    el.type = "button";
+    if (btn.cls) el.className = btn.cls;
+    el.innerHTML = (btn.icon ? `<span class="emblem">${ico(btn.icon)}</span>` : "") + `<span class="btn-copy">${btn.label}${btn.sub ? `<small>${btn.sub}</small>` : ""}</span>`;
     el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep) nextModal(); };
     b.appendChild(el);
+  });
+  const f = b.children[m.focus != null ? m.focus : 0];
+  if (f) f.focus();
+}
+document.addEventListener("keydown", e => {
+  if (!modalOpen || !curModal) return;
+  if (e.key === "Escape" && curModal.esc >= 0) { e.preventDefault(); const el = $("mbtns").children[curModal.esc]; if (el) el.click(); }
+  else if (e.key === "Tab") {
+    const f = Array.from($("mbtns").querySelectorAll("button"));
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+// ------------------------------------------------------------ confirmation sheets
+function listHtml(a) { return `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`; }
+function ascendSheet() {
+  if (!C.canAscend(S)) return;
+  const gain = C.essenceGain(S), next = C.CYCLES[Math.min(S.cycle + 1, C.FINAL_CYCLE)];
+  showModal({
+    kicker:`Rebirth · Cycle ${R[S.cycle]} to Cycle ${R[Math.min(S.cycle + 1, C.FINAL_CYCLE)]}`, title:"Be reborn?",
+    html:`<p class="sheet-line">The current harvest will end. Your Memories and Essence will remain.</p>` +
+      `<p class="sheet-gain">${ico("essence")} You gain <b>${gain} Essence</b> and begin Cycle ${R[S.cycle + 1]}: ${next.name}.</p>` +
+      `<div class="sheet-cols"><div class="lost"><h4>${ico("clock")} Lost</h4>${listHtml(["Souls and harvesters", "Scythe upgrades", "Relics", "Ritual cooldowns and active boosts"])}</div>` +
+      `<div class="kept"><h4>${ico("star")} Kept</h4>${listHtml(["Essence and Memories", "Sanctuary rooms, spirits and boons", "Trophies and endings"])}</div></div>`,
+    buttons:[{ label:"Be reborn", cls:"primary plain", fn:doAscend }, { label:"Stay in this life", cls:"plain" }], esc:1,
+  });
+}
+function doAscend() {
+  if (!C.canAscend(S)) return;
+  const gain = C.essenceGain(S);
+  C.ascend(S);
+  flash(); parts.length = 0; resetWatch();
+  log(`You are reborn. +${gain} Essence.`);
+  announce(`You are reborn. Gained ${gain} Essence.`);
+  save(); drain(); renderTab(true); renderTop();
+}
+function newGamePlusSheet() {
+  showModal({
+    kicker:"New Game+", title:"Begin again?",
+    html:`<p class="sheet-line">Everything resets except what the Warden has already proven.</p>` +
+      `<p class="sheet-gain">${ico("star")} Each ending you have seen grants +50% to everything.</p>` +
+      `<div class="sheet-cols"><div class="lost"><h4>${ico("clock")} Lost</h4>${listHtml(["This run and its cycle", "Essence and Memories", "Souls, harvesters, relics"])}</div>` +
+      `<div class="kept"><h4>${ico("star")} Kept</h4>${listHtml(["Endings and trophies", "Your Sanctuary"])}</div></div>`,
+    buttons:[{ label:"Begin New Game+", cls:"primary plain", fn:newGamePlus }, { label:"Not yet", cls:"plain" }], esc:1, focus:1,
+  });
+}
+function resetSheet() {
+  showModal({
+    kicker:"Delete all progress", title:"Erase everything?",
+    html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
+    buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
+      localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+    } }], esc:0, focus:0,
   });
 }
 
@@ -65,14 +173,23 @@ function showChapter(n) {
   if (S.skipStory) return;
   showModal({ kicker:`Cycle ${R[n]}`, title:ch.title, text:ch.text });
 }
+const EMBLEM = { redemption:"door", liberation:"break", dominion:"crown" };
 function showFinale() {
   const f = ST.FINALE;
   const buttons = C.ENDINGS.map(id => ({
-    label:f.choices[id].label, sub:f.choices[id].sub,
-    fn:() => C.chooseEnding(S, id),
+    label:f.choices[id].label, sub:f.choices[id].consequence, icon:EMBLEM[id],
+    fn:() => endingSheet(id),
   }));
-  buttons.push({ label:"Not yet" });
-  showModal({ kicker:"Cycle V", title:f.title, text:f.text, buttons });
+  buttons.push({ label:"Not yet", cls:"plain" });
+  showModal({ kicker:"Cycle V", title:f.title, text:f.text, buttons, esc:buttons.length - 1 });
+}
+function endingSheet(id) {
+  const c = ST.FINALE.choices[id];
+  showModal({
+    kicker:"Your choice", title:c.label + "?",
+    html:`<p class="sheet-gain">${ico(EMBLEM[id])} ${c.consequence}</p><p class="sheet-line">This ending will be recorded. You may return to the Veil afterwards and choose another path.</p>`,
+    buttons:[{ label:"Choose this path", cls:"primary plain", fn:() => C.chooseEnding(S, id) }, { label:"Go back", cls:"plain", fn:showFinale }], esc:1, focus:1,
+  });
 }
 function showEnding(id) {
   const e = ST.ENDINGS[id];
@@ -80,7 +197,7 @@ function showEnding(id) {
   showModal({
     kicker:`Ending ${seen} of 3`, title:e.title, text:e.text + (seen < 3 ? "" : "\n\nYou have walked every path."),
     buttons:[
-      { label:"Begin New Game+", sub:"Start over. Each ending you have seen grants +50% to everything.", fn:newGamePlus },
+      { label:"Begin New Game+", sub:"Start over. Each ending you have seen grants +50% to everything.", fn:newGamePlusSheet },
       { label:"Remain in the Veil", sub:"Keep playing. You can return and choose differently." },
     ],
   });
@@ -106,20 +223,11 @@ function handle(e) {
 function drain() { while (S.queue.length) handle(S.queue.shift()); }
 
 // ------------------------------------------------------------ actions
-function flash() { const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
-
-function ascend() {
-  if (!C.canAscend(S)) return;
-  const gain = C.essenceGain(S);
-  if (!confirm(`Be reborn? Your souls, reapers and relics are lost. You gain ${gain} Essence and a lasting multiplier.`)) return;
-  C.ascend(S);
-  flash(); parts.length = 0;
-  log(`You are reborn. +${gain} Essence.`);
-  save(); drain();
-}
+function flash() { if (lowMotion()) return; const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
+function ascend() { ascendSheet(); }
 function newGamePlus() {
   S = C.newGamePlus(S);
-  flash(); parts.length = 0; lastHtml = ""; tab = "reapers";
+  flash(); parts.length = 0; lastHtml = ""; tab = "reapers"; resetWatch(); roomSel = null;
   log(ST.NEWGAME, "story"); toast("New Game+ begun.");
   save();
 }
@@ -132,6 +240,20 @@ function bulkCost(g, q) {
   for (; k < q; k++) total += C.genCost(S, g, n0 + k);
   return { k:q, total };
 }
+// Exact souls/sec change if `k` more of generator g were owned (milestone doublings included). Restores state afterwards.
+function rateDelta(g, k) {
+  if (k < 1) return 0;
+  const now = Date.now(), had = Object.prototype.hasOwnProperty.call(S.owned, g.id), n = S.owned[g.id], before = C.sps(S, now);
+  S.owned[g.id] = (n || 0) + k;
+  let after; try { after = C.sps(S, now); } finally { if (had) S.owned[g.id] = n; else delete S.owned[g.id]; }
+  return after - before;
+}
+function relicDelta(r) {
+  const now = Date.now(), before = C.sps(S, now);
+  S.relics[r.id] = true;
+  let after; try { after = C.sps(S, now); } finally { delete S.relics[r.id]; }
+  return after - before;
+}
 function exportSave() {
   const s = btoa(unescape(encodeURIComponent(C.serialize(S))));
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => toast("Save copied to clipboard."), () => prompt("Copy your save:", s));
@@ -140,9 +262,10 @@ function exportSave() {
 function importSave() {
   const s = prompt("Paste your save:");
   if (!s) return;
-  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; save(); toast("Save loaded."); }
+  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
   catch (e) { toast("That save could not be read."); }
 }
+function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
 function act(el) {
   const a = el.dataset.act, id = el.dataset.id, now = Date.now();
@@ -157,194 +280,318 @@ function act(el) {
     case "click": C.buyClick(S); break;
     case "relic": C.buyRelic(S, id); break;
     case "mem": C.buyMemory(S, id); break;
-    case "room": C.World.restoreRoom(S, id); break;
-    case "boon": C.World.buyBoon(S, id); break;
+    case "room": if (Wd.restoreRoom(S, id)) { announce(`${Wd.ROOM_BY_ID[id].name} restored.`); } break;
+    case "boon": Wd.buyBoon(S, id); break;
     case "pick": pickSpirit = id; break;
-    case "send": { const sp = C.World.idleExplorers(S).find(x => x.id === pickSpirit) || C.World.idleExplorers(S)[0]; if (sp && C.World.startExpedition(S, id, sp.id, now)) { log(`${sp.name} departs: ${C.World.EXP_BY_ID[id].name}.`); save(); } break; }
-    case "claim": { const r = C.World.claimExpedition(S, id, now); if (r) { const g = Object.entries(r.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing"; log(`${r.spirit.name} returns (${r.success ? "success" : "shaken"}): ${g}`, "story"); save(); showModal({ kicker:`${r.spirit.name}, ${r.spirit.title}`, title:r.exp.name, text:(r.success ? r.exp.find : `${r.spirit.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` }); } break; }
-    case "quest": { const q = C.World.completeQuest(S, id); if (q) { const sp = C.World.SPIRIT_BY_ID[id]; log(`${sp.name}: ${q.title}`, "story"); save(); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); } break; }
+    case "goroom": roomSel = id; P.rooms[id] = 1; saveP(); break;
+    case "gotab": setTab(id); return;
+    case "send": {
+      const sp = Wd.idleExplorers(S).find(x => x.id === pickSpirit) || Wd.idleExplorers(S)[0];
+      if (sp && Wd.startExpedition(S, id, sp.id, now)) {
+        const e = Wd.EXP_BY_ID[id];
+        log(`${sp.name} departs: ${e.name}.`); toast(`${sp.name} departs for the ${Wd.REGION_INFO[e.region].name}. Back in ${C.fmtTime(e.mins * 60)}.`); save();
+      }
+      break;
+    }
+    case "claim": { const r = Wd.claimExpedition(S, id, now); if (r) { const g = Object.entries(r.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing"; log(`${r.spirit.name} returns (${r.success ? "success" : "shaken"}): ${g}`, "story"); save(); showModal({ kicker:`${r.spirit.name}, ${r.spirit.title}`, title:r.exp.name, text:(r.success ? r.exp.find : `${r.spirit.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` }); } break; }
+    case "quest": { const q = Wd.completeQuest(S, id); if (q) { const sp = Wd.SPIRIT_BY_ID[id]; log(`${sp.name}: ${q.title}`, "story"); save(); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); } break; }
     case "ritual": C.useRitual(S, id, now); break;
-    case "qty": qty = el.dataset.q === "max" ? "max" : parseInt(el.dataset.q, 10); break;
+    case "qty": qty = el.dataset.q === "max" ? "max" : parseInt(el.dataset.q, 10); P.qty = qty; saveP(); break;
     case "auto": S.autoOn = !S.autoOn; break;
     case "save": toast(save() ? "Saved." : "Could not save (storage blocked?)."); break;
     case "export": exportSave(); break;
     case "import": importSave(); break;
     case "skip": S.skipStory = !S.skipStory; break;
-    case "ngplus": if (confirm("Begin New Game+? Everything resets except your endings, trophies and Sanctuary.")) newGamePlus(); break;
-    case "reset": if (confirm("Delete ALL progress, including endings?")) { localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; } break;
+    case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
+    case "ngplus": newGamePlusSheet(); break;
+    case "reset": resetSheet(); break;
   }
   renderTab(true); renderTop();
 }
 
 // ------------------------------------------------------------ tab content
 const TABS = [
-  { id:"reapers",   label:"Harvesters",   open:() => true },
-  { id:"relics",    label:"Relics",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
-  { id:"memories",  label:"Memories",  open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
-  { id:"rituals",   label:"Rituals",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
-  { id:"sanctuary", label:"Sanctuary", open:() => true },
-  { id:"chronicle", label:"Chronicle", open:() => true },
-  { id:"trophies",  label:"Legacies",  open:() => true },
-  { id:"menu",      label:"Settings",      open:() => true },
+  { id:"reapers",   label:"Harvesters", icon:"spirit",   open:() => true },
+  { id:"relics",    label:"Relics",     icon:"relic",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
+  { id:"memories",  label:"Memories",   icon:"memory",   open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
+  { id:"rituals",   label:"Rituals",    icon:"ritual",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
+  { id:"sanctuary", label:"Sanctuary",  icon:"region",   open:() => true },
+  { id:"chronicle", label:"Chronicle",  icon:"fragment", open:() => true },
+  { id:"trophies",  label:"Legacies",   icon:"star",     open:() => true },
+  { id:"menu",      label:"Settings",   icon:"sliders",  open:() => true },
 ];
 
 function reapersHtml() {
-  let h = `<div class="qty">${[1, 10, 100, "max"].map(q => `<button data-act="qty" data-q="${q}" class="${q === qty ? "on" : ""}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
+  let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);
-  h += `<button class="item" data-act="click" ${S.souls < cc ? "disabled" : ""}><div class="row"><b>Sharper Scythe (Lv ${S.clickLevel})</b><span>${C.fmt(cc)}</span></div><div class="dim small">+1 base reaping power</div></button>`;
+  h += card({ act:"click", icon:"relic", title:`Sharper Scythe`, desc:`Level ${S.clickLevel}. +1 base reaping power.`, cost:C.fmt(cc), costNote:"souls", disabled:S.souls < cc,
+    foot:S.souls < cc ? `<span class="need">${needMore(cc)}</span>` : `<span class="gain">Reaping power +1</span>` });
   for (const g of C.GENS) {
     if (!C.genVisible(S, g)) continue;
     const n = S.owned[g.id] || 0, b = bulkCost(g, qty);
-    const dis = qty === "max" ? b.k < 1 : S.souls < b.total;
+    const afford = qty === "max" ? b.k >= 1 : S.souls >= b.total;
+    const k = qty === "max" ? Math.max(1, b.k) : qty;
+    const price = qty === "max" ? (b.k ? b.total : C.genCost(S, g)) : b.total;
     const each = g.sps * C.genMult(S, g) * C.globalMult(S);
     const nm = C.MILESTONES.find(m => m > n);
-    h += `<button class="item" data-act="gen" data-id="${g.id}" ${dis ? "disabled" : ""}>` +
-      `<div class="row"><b>${g.name}</b><span>x${n}</span></div>` +
-      `<div class="row"><span class="dim small">${g.desc}</span><span>${qty === "max" ? (b.k ? `+${b.k} · ` : "") : ""}${C.fmt(qty === "max" ? (b.k ? b.total : C.genCost(S, g)) : b.total)}</span></div>` +
-      `<div class="dim small">${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</div></button>`;
+    const d = rateDelta(g, k);
+    h += card({ act:"gen", id:g.id, icon:"spirit", title:`${g.name} <span class="dim small">owned ${n}</span>`, desc:g.desc,
+      cost:C.fmt(price), costNote:qty === "max" ? (b.k ? `buy ${b.k}` : "buy 1") : `buy ${qty}`, disabled:!afford,
+      foot:`<span class="gain">+${C.fmt(d)} souls/sec</span><span>${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</span>` +
+        (afford ? "" : `<span class="need">${needMore(price)}</span>`) });
   }
   return h;
 }
 function relicsHtml() {
   const vis = C.RELICS.filter(r => C.relicVisible(S, r)).sort((a, b) => a.cost - b.cost);
   const have = C.RELICS.filter(r => S.relics[r.id]).length;
-  let h = `<div class="note">Relics are lost when you are reborn. Owned this life: ${have}</div>`;
-  if (!vis.length) return h + `<div class="note">No relics within reach. Own more reapers and keep harvesting.</div>`;
+  let h = `<div class="intro">${tagHtml("run")} <b>Relics</b> are lost when you are reborn. Owned this life: ${have}</div>`;
+  if (!vis.length) return h + `<div class="note">No relics within reach. Own more harvesters and keep harvesting.</div>`;
   for (const r of vis.slice(0, 10)) {
-    h += `<button class="item" data-act="relic" data-id="${r.id}" ${S.souls < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${C.fmt(r.cost)}</span></div><div class="dim small">${r.desc}</div></button>`;
+    const aff = S.souls >= r.cost;
+    const d = r.click ? 0 : relicDelta(r);
+    h += card({ act:"relic", id:r.id, icon:"relic", title:r.name, desc:r.desc, cost:C.fmt(r.cost), costNote:"souls", disabled:!aff,
+      foot:(r.click ? `<span class="gain">Reaping power x${r.mult}</span>` : `<span class="gain">+${C.fmt(d)} souls/sec</span>`) + (aff ? "" : `<span class="need">${needMore(r.cost)}</span>`) });
   }
   if (vis.length > 10) h += `<div class="note">${vis.length - 10} more relics are hidden in the dark.</div>`;
   return h;
 }
 function memoriesHtml() {
-  let h = `<div class="note">Essence: <b style="color:var(--glow)">${S.essence}</b> · Memories are permanent and survive rebirth.</div>`;
+  let h = `<div class="intro">${tagHtml("perm")} <b>Memories</b> survive rebirth. Essence: <b>${S.essence}</b></div>`;
   if (S.totalEssence === 0) return h + `<div class="note">Complete your first life to earn Essence.</div>`;
   for (const m of C.MEMORIES) {
     const lv = C.memLevel(S, m.id), max = lv >= m.max;
-    if (!C.memAvailable(S, m)) { h += `<div class="item dim small" style="padding:6px 4px"><b>${m.name}</b> · unlocks in Cycle ${R[m.req]}</div>`; continue; }
+    if (!C.memAvailable(S, m)) { h += sealedCard("lock", m.name, `Unlocks in Cycle ${R[m.req]}`); continue; }
     const c = C.memCost(S, m);
-    h += `<button class="item ${max ? "maxed" : ""}" data-act="mem" data-id="${m.id}" ${max || S.essence < c ? "disabled" : ""}><div class="row"><b>${m.name}</b><span>${max ? "MAX" : c + " Ess"}</span></div><div class="row dim small"><span>${m.desc}</span><span>${lv}/${m.max}</span></div></button>`;
+    h += card({ act:"mem", id:m.id, icon:"memory", title:m.name, tag:"perm", desc:m.desc, cost:max ? "MAX" : c, costNote:max ? "" : "Essence", disabled:max || S.essence < c, cls:max ? "maxed" : "",
+      foot:`<span>Level ${lv} of ${m.max}</span>` + (!max && S.essence < c ? `<span class="need">Need ${c - S.essence} more Essence</span>` : "") });
   }
   return h;
 }
 function ritualsHtml() {
   const now = Date.now();
-  let h = `<h3>Rituals</h3>`;
+  let h = `<div class="intro">${tagHtml("temp")} <b>Rituals</b> grant short boosts, then rest on a cooldown. They reset when you are reborn.</div><h3>Rituals</h3>`;
   for (const r of C.RITUALS) {
-    if (S.cycle < r.unlock) { h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.unlock]}</div>`; continue; }
+    if (S.cycle < r.unlock) { h += sealedCard("lock", r.name, `Unlocks in Cycle ${R[r.unlock]}`); continue; }
     const left = C.ritualLeft(S, r, now), ready = C.ritualReady(S, r, now);
-    h += `<button class="item" data-act="ritual" data-id="${r.id}" ${ready ? "" : "disabled"}><div class="row"><b>${r.name}</b><span>${ready ? "Ready" : C.fmtTime(left)}</span></div><div class="dim small">${r.desc} · cooldown ${C.fmtTime(C.ritualCd(S, r))}</div></button>`;
+    h += card({ act:"ritual", id:r.id, icon:"ritual", title:r.name, tag:"temp", desc:r.desc, cost:ready ? "Ready" : C.fmtTime(left), costNote:ready ? "" : "until ready", disabled:!ready,
+      foot:`<span>Cooldown ${C.fmtTime(C.ritualCd(S, r))}</span>` });
   }
   h += `<h3>Servants</h3>`;
   if (S.cycle < 4) h += `<div class="note">Servants answer in Cycle IV.</div>`;
-  else if (!C.unlocked(S, "automation")) h += `<div class="note">Learn "Hollow Servants" in Memories to auto-buy reapers.</div>`;
-  else h += `<button class="item" data-act="auto"><div class="row"><b>Auto-buy reapers</b><span>${S.autoOn ? "ON" : "OFF"}</span></div><div class="dim small">Buys the best-value reaper every ${6 - 1.5 * C.memLevel(S, "servant2")}s</div></button>`;
+  else if (!C.unlocked(S, "automation")) h += `<div class="note">Learn "Hollow Servants" in Memories to auto-buy harvesters.</div>`;
+  else h += card({ act:"auto", icon:"spirit", title:"Auto-buy harvesters", desc:`Buys the best-value harvester every ${6 - 1.5 * C.memLevel(S, "servant2")}s`, cost:S.autoOn ? "ON" : "OFF" });
   return h;
 }
-function boonsHtml() {
-  const Wd = C.World;
-  let h = `<h3>Boons</h3><div class="note">Permanent. Bought with Shards, Fragments and Marks found on expeditions and in quests.</div>`;
-  for (const b of Wd.BOONS) {
-    const lv = Wd.boonLevel(S, b.id), c = Wd.boonCost(S, b.id), max = c == null;
-    h += `<button class="item ${max ? "maxed" : ""}" data-act="boon" data-id="${b.id}" ${max || S.world[b.res] < c ? "disabled" : ""}><div class="row"><b>${b.name}</b><span>${max ? "MAX" : c + " " + Wd.RES_LABEL[b.res]}</span></div><div class="row dim small"><span>${b.desc}</span><span>${lv}/${b.costs.length}</span></div></button>`;
+function resStripHtml() {
+  const w = S.world, out = [];
+  if (S.totalEssence) out.push(["essence", S.essence]);
+  if (w.shards || w.fragments || w.marks || Wd.roomUnlocked(S, "board")) { out.push(["shards", w.shards]); out.push(["fragments", w.fragments]); out.push(["marks", w.marks]); }
+  return out.map(([k, v]) => `<span title="${RES_NAME[k]}">${ico(RES_ICON[k])}<span class="sr-only">${RES_NAME[k]}</span><b>${v}</b> ${RES_NAME[k]}</span>`).join("");
+}
+
+// ---- Sanctuary: rooms as alcoves
+const ROOM_ICON = { chamber:"soul", archive:"memory", quarters:"spirit", ritual:"ritual", board:"expedition", map:"region" };
+function returnedCount() { return S.world.expeditions.filter(a => Wd.expeditionLeft(S, a.spirit, Date.now()) <= 0).length; }
+function roomAttention(id) {
+  const now = Date.now();
+  if (!Wd.roomUnlocked(S, id)) return Wd.roomAvailable(S, id) && S.essence >= Wd.ROOM_BY_ID[id].cost ? 1 : 0;
+  switch (id) {
+    case "chamber": return Wd.BOONS.filter(b => { const c = Wd.boonCost(S, b.id); return c != null && S.world[b.res] >= c; }).length;
+    case "archive": return C.MEMORIES.filter(m => C.memAvailable(S, m) && C.memLevel(S, m.id) < m.max && S.essence >= C.memCost(S, m)).length;
+    case "quarters": return Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]).filter(sp => { const p = Wd.questProgress(S, sp.id); return p && p.ready; }).length;
+    case "ritual": return C.RITUALS.filter(r => S.cycle >= r.unlock && C.ritualReady(S, r, now)).length;
+    case "board": return returnedCount();
+    default: return 0;
   }
-  return h;
 }
-function expeditionsHtml() {
-  const Wd = C.World, now = Date.now();
-  let h = `<h3>Expeditions</h3>`;
-  if (!Wd.roomUnlocked(S, "board")) return h + `<div class="note">Restore the Expedition Board to send spirits beyond the Veil.</div>`;
-  const act = S.world.expeditions;
-  for (const a of act) {
-    const e = Wd.EXP_BY_ID[a.id], sp = Wd.SPIRIT_BY_ID[a.spirit], left = Wd.expeditionLeft(S, a.spirit, now);
-    h += left > 0
-      ? `<div class="item"><div class="row"><b>${e.name}</b><span>${C.fmtTime(left)}</span></div><div class="dim small">${sp.name} is away in the ${Wd.REGION_INFO[e.region].name}.</div></div>`
-      : `<button class="item" data-act="claim" data-id="${a.spirit}"><div class="row"><b>${e.name}</b><span>Returned</span></div><div class="dim small">${sp.name} is back. Hear what they found.</div></button>`;
+const attentionTotal = () => Wd.ROOMS.reduce((n, r) => n + roomAttention(r.id), 0);
+function defaultRoom() {
+  for (const id of ["board", "quarters", "chamber", "archive", "ritual"]) if (Wd.roomUnlocked(S, id) && roomAttention(id)) return id;
+  return "chamber";
+}
+function roomNavHtml(cur) {
+  let h = `<nav class="rooms" aria-label="Sanctuary rooms">`;
+  for (const r of Wd.ROOMS) {
+    const rest = Wd.roomUnlocked(S, r.id), av = Wd.roomAvailable(S, r.id), att = roomAttention(r.id);
+    const state = rest ? (P.rooms[r.id] ? "Restored" : "New") : av ? `${r.cost} Essence` : `Cycle ${R[r.cycle]}`;
+    h += `<button type="button" data-act="goroom" data-id="${r.id}" class="${rest || av ? "" : "sealed"}" aria-current="${r.id === cur}">` +
+      `${ico(rest || av ? ROOM_ICON[r.id] : "lock")}<b>${r.name}</b><small>${state}${rest || av ? "" : " · sealed"}</small>` +
+      (att ? `<span class="badge" aria-hidden="true">${att}</span><span class="sr-only">${att} to attend to</span>` : "") + `</button>`;
+  }
+  return h + `</nav>`;
+}
+function resourceCards() {
+  const w = S.world, info = {
+    essence:["Earned by rebirth, quests and expeditions. Buys Memories and restores rooms.", S.essence],
+    shards:["Found on expeditions and quests. Buys Whispered Names.", w.shards],
+    fragments:["Found on expeditions. Buys Vigil Lanterns.", w.fragments],
+    marks:["Rare. Found at the Pale Citadel. Buys the Warden's Seal.", w.marks],
+  };
+  return Object.keys(info).map(k => card({ icon:RES_ICON[k], title:RES_NAME[k], desc:info[k][0], cost:info[k][1], tag:"perm" })).join("");
+}
+function boonCards() {
+  return Wd.BOONS.map(b => {
+    const lv = Wd.boonLevel(S, b.id), c = Wd.boonCost(S, b.id), max = c == null, have = S.world[b.res];
+    return card({ act:"boon", id:b.id, icon:RES_ICON[b.res], title:b.name, tag:"perm", desc:b.desc, cost:max ? "MAX" : c, costNote:max ? "" : Wd.RES_LABEL[b.res], disabled:max || have < c, cls:max ? "maxed" : "",
+      foot:`<span>Level ${lv} of ${b.costs.length}</span>` + (!max && have < c ? `<span class="need">Need ${c - have} more ${Wd.RES_LABEL[b.res]}</span>` : "") });
+  }).join("");
+}
+function chamberRoom() {
+  const p = C.progress(S);
+  return `<p class="note">Where Vael rests between harvests. Restored rooms, spirits and boons survive rebirth.</p>` +
+    card({ icon:"soul", title:`Cycle ${R[S.cycle]}: ${C.CYCLES[S.cycle].name}`, desc:`Lifetime souls ${C.fmt(S.lifetime)} · Rebirths ${S.stats.ascensions}`, foot:`<span>${Math.floor(p * 100)}% of this cycle's goal</span>` }) +
+    `<h3>Resources</h3>` + resourceCards() + `<h3>Boons</h3>` + boonCards();
+}
+function linkRoom(r, tabId, what, count) {
+  return `<p class="note">${r.desc}</p>` + card({ act:"gotab", id:tabId, icon:ROOM_ICON[r.id], title:`Open ${what}`, desc:count ? `${count} ready to attend to.` : "Nothing needs attention right now.", cost:"Open" });
+}
+function spiritCards() {
+  const met = Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]);
+  if (!met.length) return `<div class="note">No spirit has chosen to stay. Not yet.</div>`;
+  const now = Date.now();
+  return met.map(sp => {
+    const p = Wd.questProgress(S, sp.id), away = Wd.expeditionActive(S, sp.id);
+    const left = away ? Wd.expeditionLeft(S, sp.id, now) : 0;
+    const pill = away ? (left > 0 ? `<span class="status-pill away">AWAY · ${C.fmtTime(left)}</span>` : `<span class="status-pill ready">RETURNED</span>`) : `<span class="status-pill">AT THE SANCTUARY</span>`;
+    let body = `<div class="card spirit-card"><div class="card-head"><span class="portrait">${ico("spirit")}</span><span class="card-title"><span class="card-name">${sp.name}</span><span class="card-desc">${sp.title}${sp.explorer ? " · explorer" : ""}</span>${pill}</span></div>`;
+    if (!p) body += `<span class="card-foot"><span>${sp.explorer ? "Willing to travel beyond the Veil." : "Their story is told, for now."}</span></span></div>`;
+    else {
+      const t = p.quest.req.t;
+      const lbl = { caught:"spirits caught", lifetime:"lifetime souls", cycle:"cycle reached", rooms:"rooms restored" }[t];
+      const have = t === "cycle" ? R[Math.min(p.have, 5)] : (p.need >= 1000 ? C.fmt(p.have) : Math.min(p.have, p.need));
+      const need = t === "cycle" ? R[p.need] : (p.need >= 1000 ? C.fmt(p.need) : p.need);
+      const ratio = Math.max(0, Math.min(1, t === "cycle" ? p.have / p.need : p.have / p.need));
+      body += `<span class="card-foot"><span><b>${p.quest.title}</b> · ${lbl}: ${have} / ${need}</span></span>` +
+        `<div class="bar thin" role="progressbar" aria-label="${p.quest.title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(ratio * 100)}"><i style="width:${(ratio * 100).toFixed(0)}%"></i></div>` +
+        `<p class="note" style="font-style:italic;padding-bottom:4px">${p.quest.intro}</p></div>` +
+        card({ act:"quest", id:sp.id, icon:"spirit", title:p.ready ? `Speak with ${sp.name}` : "Not yet", desc:p.ready ? p.quest.title : "Keep going. Their story waits.", disabled:!p.ready });
+      return body;
+    }
+    return body;
+  }).join("");
+}
+function riskHtml(r) { const pc = Math.round(r * 100), k = r <= 0.15 ? "low" : r <= 0.3 ? "mid" : "high"; return `<span class="risk ${k}">${k === "low" ? "Low" : k === "mid" ? "Medium" : "High"} risk (${pc}%)</span>`; }
+function rewardHtml(rw) { return Object.entries(rw).map(([k, v]) => `<span>${ico(RES_ICON[k])}${v} ${RES_NAME[k]}</span>`).join(""); }
+const clock = t => new Date(t).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+function expeditionCards() {
+  const now = Date.now();
+  let h = `<div class="intro"><b>How expeditions work.</b> Time keeps passing while the game is closed. A spirit is never lost: a failed trip returns with a quarter of the reward.</div>`;
+  for (const a of S.world.expeditions) {
+    const e = Wd.EXP_BY_ID[a.id], sp = Wd.SPIRIT_BY_ID[a.spirit], left = Wd.expeditionLeft(S, a.spirit, now), total = e.mins * 60000, start = a.end - total;
+    const ratio = Math.max(0, Math.min(1, (now - start) / total));
+    const meta = `<div class="exp-meta">${riskHtml(e.risk)}${rewardHtml(e.reward)}</div>`;
+    if (left > 0) h += `<div class="card exp-card"><div class="card-head"><span class="card-icon">${ico("expedition")}</span><span class="card-title"><span class="card-name">${e.name}</span><span class="card-desc">${sp.name} is away in the ${Wd.REGION_INFO[e.region].name}.</span><span class="status-pill away">AWAY</span></span></div>` +
+      `<div class="exp-times"><span>Departed ${clock(start)}</span><span>${C.fmtTime(left)} remaining</span></div>` +
+      `<div class="bar thin" role="progressbar" aria-label="${e.name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(ratio * 100)}"><i style="width:${(ratio * 100).toFixed(0)}%"></i></div>${meta}</div>`;
+    else h += card({ act:"claim", id:a.spirit, icon:"expedition", title:e.name, desc:`${sp.name} is back. Hear what they found.`, cost:"Returned", costNote:"collect", foot:`<span class="status-pill ready">RETURNED</span>` });
   }
   const idle = Wd.idleExplorers(S);
   if (!idle.some(x => x.id === pickSpirit)) pickSpirit = idle.length ? idle[0].id : null;
   const who = idle.find(x => x.id === pickSpirit) || idle[0];
-  if (idle.length > 1) h += `<div class="qty">${idle.map(x => `<button data-act="pick" data-id="${x.id}" class="${x.id === pickSpirit ? "on" : ""}">${x.name}</button>`).join("")}</div>`;
-  const list = Wd.availableExpeditions(S);
-  if (!idle.length) h += `<div class="note">${act.length ? "All explorers are away." : "No explorer has joined the Sanctuary yet."}</div>`;
-  else for (const e of list) {
-    const rew = Object.entries(e.reward).map(([k, v]) => v + " " + ({ essence:"Essence", shards:"Shards", fragments:"Fragments", marks:"Marks" })[k]).join(", ");
-    h += `<button class="item" data-act="send" data-id="${e.id}"><div class="row"><b>${e.name}</b><span>${e.mins}m</span></div><div class="dim small">${Wd.REGION_INFO[e.region].name} · risk ${Math.round(e.risk * 100)}% · ${rew}</div><div class="dim small">Send ${who.name}</div></button>`;
-  }
-  const locked = Wd.REGIONS.filter(r => !S.world.regions[r]);
-  if (locked.length) h += `<div class="note">${locked.length} region${locked.length > 1 ? "s" : ""} still lie beyond reach.</div>`;
-  h += `<div class="note">Resources: Shards ${S.world.shards} · Fragments ${S.world.fragments} · Marks ${S.world.marks}</div>`;
-  return h;
-}
-function sanctuaryHtml() {
-  const Wd = C.World;
-  let h = `<div class="note">Restored rooms and bonds survive rebirth. Essence: <b style="color:var(--glow)">${S.essence}</b></div><h3>Rooms</h3>`;
-  for (const r of Wd.ROOMS) {
-    if (Wd.roomUnlocked(S, r.id)) h += `<div class="item maxed"><div class="row"><b>${r.name}</b><span>Restored</span></div><div class="dim small">${r.desc}</div></div>`;
-    else if (!Wd.roomAvailable(S, r.id)) h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.cycle]}</div>`;
-    else h += `<button class="item" data-act="room" data-id="${r.id}" ${S.essence < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${r.cost} Ess</span></div><div class="dim small">${r.desc}</div></button>`;
-  }
-  h += `<h3>Spirits</h3>`;
-  const met = Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]);
-  if (!met.length) h += `<div class="note">No spirit has chosen to stay. Not yet.</div>`;
-  for (const sp of met) {
-    const p = Wd.questProgress(S, sp.id);
-    h += `<div class="item"><div class="row"><b>${sp.name}</b><span class="dim small">${sp.title}</span></div>`;
-    if (!p) h += `<div class="dim small">${sp.explorer ? "Willing to travel beyond the Veil." : "Their story is told, for now."}</div></div>`;
-    else {
-      const need = p.need >= 1000 ? C.fmt(p.need) : p.need, have = p.need >= 1000 ? C.fmt(p.have) : Math.min(p.have, p.need);
-      const lbl = { caught:"spirits caught", lifetime:"lifetime souls", cycle:"cycle reached", rooms:"rooms restored" }[p.quest.req.t];
-      h += `<div class="dim small"><b>${p.quest.title}</b> · ${lbl}: ${p.quest.req.t === "cycle" ? R[Math.min(p.have, 5)] + " / " + R[p.need] : have + " / " + need}</div>` +
-        `<div class="dim small" style="font-style:italic">${p.quest.intro}</div>` +
-        `<button class="item" data-act="quest" data-id="${sp.id}" ${p.ready ? "" : "disabled"}>${p.ready ? "Speak with " + sp.name : "Not yet"}</button>`;
-      h += `</div>`;
+  if (idle.length > 1) h += `<div class="qty" role="group" aria-label="Choose who to send">${idle.map(x => `<button type="button" data-act="pick" data-id="${x.id}" aria-pressed="${x.id === pickSpirit}">${x.name}</button>`).join("")}</div>`;
+  if (!idle.length) h += `<div class="note">${S.world.expeditions.length ? "All explorers are away." : "No explorer has joined the Sanctuary yet."}</div>`;
+  else {
+    h += `<h3>Available journeys</h3>`;
+    for (const e of Wd.availableExpeditions(S)) {
+      h += `<button class="card exp-card" data-act="send" data-id="${e.id}"><span class="card-head"><span class="card-icon">${ico("expedition")}</span><span class="card-title"><span class="card-name">${e.name}</span><span class="card-desc">${Wd.REGION_INFO[e.region].name} · ${e.mins} minutes</span></span><span class="card-cost">Send<small>${who.name}</small></span></span><span class="exp-meta">${riskHtml(e.risk)}${rewardHtml(e.reward)}</span></button>`;
     }
   }
-  return h + expeditionsHtml() + boonsHtml();
+  return h;
+}
+const REGION_LOCK = { cemetery:"Opens in Cycle I", cathedral:"Opens in Cycle III", ashen:"Opens in Cycle IV", hollow:"Opens in Cycle V", citadel:"Opens after you choose an ending" };
+function regionCards() {
+  return `<div class="regions">` + Wd.REGIONS.map(id => {
+    const info = Wd.REGION_INFO[id], open = !!S.world.regions[id];
+    const exps = Wd.EXPEDITIONS.filter(e => e.region === id), done = exps.reduce((n, e) => n + (S.world.explored[e.id] ? 1 : 0), 0);
+    return `<div class="region ${open ? "open" : "closed"}" data-r="${id}"><div class="vista">${ico(open ? "region" : "lock")}</div><div class="rbody">` +
+      `<div class="card-name">${info.name}${open ? "" : ` <span class="tag run">${ico("lock")}SEALED</span>`}</div>` +
+      (open ? `<div class="card-desc">${info.text}</div><div class="card-foot"><span>Journeys discovered: ${done} of ${exps.length}</span></div>` : `<div class="card-desc">${REGION_LOCK[id]}.</div>`) + `</div></div>`;
+  }).join("") + `</div>`;
+}
+function sanctuaryHtml() {
+  if (!roomSel || !Wd.ROOM_BY_ID[roomSel]) roomSel = defaultRoom();
+  const r = Wd.ROOM_BY_ID[roomSel];
+  let h = roomNavHtml(roomSel) + `<div class="room-view"><h3 class="room-title" style="text-transform:none;letter-spacing:.01em">${r.name}</h3>`;
+  if (!Wd.roomUnlocked(S, r.id)) {
+    if (!Wd.roomAvailable(S, r.id)) return h + `<div class="sealed-msg">${ST.SEALED(r.cycle)}</div></div>`;
+    return h + `<p class="note">${r.desc}</p>` + card({ act:"room", id:r.id, icon:ROOM_ICON[r.id], title:`Restore the ${r.name}`, tag:"perm", desc:"Once restored, it stays restored through every rebirth.", cost:r.cost, costNote:"Essence", disabled:S.essence < r.cost,
+      foot:S.essence < r.cost ? `<span class="need">Need ${r.cost - S.essence} more Essence</span>` : `<span class="gain">You can afford this</span>` }) + `</div>`;
+  }
+  switch (r.id) {
+    case "chamber": h += chamberRoom(); break;
+    case "archive": h += linkRoom(r, "memories", "Memories", roomAttention("archive")); break;
+    case "quarters": h += `<p class="note">${r.desc}</p>` + spiritCards(); break;
+    case "ritual": h += linkRoom(r, "rituals", "Rituals", roomAttention("ritual")); break;
+    case "board": h += `<p class="note">${r.desc}</p>` + expeditionCards(); break;
+    case "map": h += `<p class="note">${r.desc}</p>` + regionCards(); break;
+  }
+  return h + `</div>`;
+}
+function cycleCards() {
+  let h = `<div class="cyc-grid">`;
+  for (let n = 1; n <= C.FINAL_CYCLE; n++) {
+    const c = C.CYCLES[n], cc = ST.CYCLE_CARDS[n], past = n < S.cycle, now = n === S.cycle, fut = n > S.cycle;
+    h += `<div class="cyc ${now ? "now" : ""} ${fut ? "future" : ""}"><div class="row"><b>Cycle ${R[n]}: ${c.name}</b><span class="goal">${fut ? "Not yet reached" : past ? "Completed" : "Current"}</span></div>` +
+      `<p><b>Goal:</b> ${cc.goal}, ${C.fmt(c.goal)} souls.</p><p><b>Unlocks:</b> ${cc.unlocks}</p>` + (fut ? "" : `<p><i>${cc.beat}</i></p>`) + `</div>`;
+  }
+  return h + `</div>`;
 }
 function chronicleHtml() {
-  const entry = (t, x, glow) => `<div class="entry"${glow ? ' style="border-color:var(--glow)"' : ""}><b>${t}</b>${x}</div>`;
+  const entry = (t, x, glow) => `<div class="entry${glow ? " glow" : ""}"><b>${t}</b>${x}</div>`;
   let story = "";
   for (let n = 1; n <= 5; n++) {
     if (!S.seen["c" + n]) continue;
     const ch = ST.CHAPTERS[n];
     story += entry(`Cycle ${R[n]}: ${ch.title}`, ch.text);
-    ST.FRAGMENTS[n].forEach((t, i) => { if (S.seen[`f${n}_${i}`]) story += `<div class="entry" style="font-style:italic;border-color:var(--glow)">${t}</div>`; });
+    ST.FRAGMENTS[n].forEach((t, i) => { if (S.seen[`f${n}_${i}`]) story += `<div class="entry glow" style="font-style:italic">${t}</div>`; });
   }
   let end = "";
   for (const id of C.ENDINGS) if (S.endings[id]) end += entry(`Ending: ${ST.ENDINGS[id].title}`, ST.ENDINGS[id].text);
   const groups = [["Spirits", /^(met|quest)_/], ["Sanctuary and Regions", /^(room|region)_/], ["Expedition Discoveries", /^exp_/]];
-  const rec = S.world.chronicle.filter(e => C.World.CHRONICLE_TEXT[e.id]);
-  let h = "";
+  const rec = S.world.chronicle.filter(e => Wd.CHRONICLE_TEXT[e.id]);
+  let h = `<h3>The Descent</h3>` + cycleCards();
   const sec = (title, body) => { if (body) h += `<h3>${title}</h3>${body}`; };
   sec("The Story", story);
-  for (const [title, re] of groups) sec(title, rec.filter(e => re.test(e.id)).map(e => entry(C.World.CHRONICLE_TEXT[e.id].title, C.World.CHRONICLE_TEXT[e.id].text, true)).join(""));
+  for (const [title, re] of groups) sec(title, rec.filter(e => re.test(e.id)).map(e => entry(Wd.CHRONICLE_TEXT[e.id].title, Wd.CHRONICLE_TEXT[e.id].text, true)).join(""));
   sec("Endings", end);
-  if (!h) return `<div class="note">Your story has not begun.</div>`;
   return `<div class="note">${rec.length} discoveries recorded · ${Object.keys(S.endings).length}/3 endings</div>` + h;
 }
 function trophiesHtml() {
   const n = C.achCount(S);
   let h = `<div class="note">${n}/${C.ACH.length} trophies · +${n * 2}% to everything</div><div class="trophies">`;
-  for (const a of C.ACH) h += `<div class="trophy ${S.achievements[a.id] ? "got" : ""}"><b>${S.achievements[a.id] ? a.name : "???"}</b>${a.desc}</div>`;
+  for (const a of C.ACH) h += `<div class="trophy ${S.achievements[a.id] ? "got" : ""}"><b>${S.achievements[a.id] ? ico("check") + " " + a.name : ico("lock") + " Hidden"}</b>${a.desc}</div>`;
   return h + `</div>`;
 }
 function menuHtml() {
   const t = C.fmtTime(S.stats.play);
   let h = `<div class="note">Playtime ${t} · Lifetime souls ${C.fmt(S.lifetime)} · Rebirths ${S.stats.ascensions} · Spirits caught ${S.stats.spirits}${S.ngPlus ? " · New Game+ " + S.ngPlus : ""}<br>Endings: ${C.endingsSeen(S)}/3</div>`;
-  h += `<button class="item" data-act="save">Save now (autosaves every 15s)</button>`;
-  h += `<button class="item" data-act="export">Export save to clipboard</button>`;
-  h += `<button class="item" data-act="import">Import save</button>`;
-  h += `<button class="item" data-act="skip">Skip story pop-ups: ${S.skipStory ? "ON" : "OFF"}</button>`;
-  if (C.endingsSeen(S) > 0) h += `<button class="item" data-act="ngplus">Begin New Game+</button>`;
-  h += `<button class="item" data-act="reset" style="border-color:var(--bad)">Delete all progress</button>`;
+  h += card({ act:"save", icon:"check", title:"Save now", desc:"The game also saves every 15 seconds." });
+  h += card({ act:"export", icon:"fragment", title:"Export save to clipboard" });
+  h += card({ act:"import", icon:"fragment", title:"Import save" });
+  h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
+  h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
+  if (C.endingsSeen(S) > 0) h += card({ act:"ngplus", icon:"ending", title:"Begin New Game+" });
+  h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;
 }
 const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, trophies:trophiesHtml, menu:menuHtml };
 
 function renderTabs() {
-  const html = TABS.map(t => `<button data-tab="${t.id}" class="${t.id === tab ? "on" : ""} ${t.open() ? "" : "lock"}">${t.label}</button>`).join("");
-  if ($("tabs").dataset.h !== html) { $("tabs").innerHTML = html; $("tabs").dataset.h = html; }
+  const att = attentionTotal();
+  const html = TABS.map(t => {
+    const open = t.open(), on = t.id === tab;
+    return `<button type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-selected="${on}" aria-controls="tabBody" tabindex="${on ? 0 : -1}" class="${open ? "" : "lock"}">${ico(open ? t.icon : "lock")}${t.label}` +
+      (open ? "" : `<span class="sr-only"> (locked)</span>`) + (t.id === "sanctuary" && att ? `<span class="dot" aria-hidden="true"></span><span class="sr-only"> (${att} to attend to)</span>` : "") + `</button>`;
+  }).join("");
+  const box = $("tabs");
+  if (box.dataset.h !== html) {
+    const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.tab : null;
+    box.innerHTML = html; box.dataset.h = html;
+    if (focused) { const el = box.querySelector(`[data-tab="${focused}"]`); if (el) el.focus(); }
+  }
+  $("tabBody").setAttribute("aria-labelledby", "tab-" + tab);
 }
 function renderTab(force) {
   renderTabs();
@@ -352,31 +599,54 @@ function renderTab(force) {
   const html = t.open() ? BUILDERS[tab]() : `<div class="note">${t.hint}</div>`;
   if (!force && html === lastHtml && tab === lastTab) return;
   const body = $("tabBody"), top = body.scrollTop;
+  const had = document.activeElement && body.contains(document.activeElement) ? { a:document.activeElement.dataset.act, i:document.activeElement.dataset.id, q:document.activeElement.dataset.q } : null;
   body.innerHTML = html; lastHtml = html; lastTab = tab;
   body.scrollTop = top;
+  if (had && had.a) { const el = Array.from(body.querySelectorAll("[data-act]")).find(x => x.dataset.act === had.a && x.dataset.id === had.i && x.dataset.q === had.q); if (el && !el.disabled) el.focus({ preventScroll:true }); }
 }
 
 // ------------------------------------------------------------ top panel
 const BUFF_NAMES = { bloodtide:"Bloodtide", reaping:"Reaping Hour", spirit_sps:"Spirit's Frenzy", spirit_click:"Whispers" };
+function nextTargetHtml(rate) {
+  let best = null;
+  const consider = (name, cost) => { if (cost > S.souls && (!best || cost < best.cost)) best = { name, cost }; };
+  for (const g of C.GENS) if (C.genVisible(S, g)) consider(g.name, C.genCost(S, g));
+  for (const r of C.RELICS) if (C.relicVisible(S, r)) consider(r.name, r.cost);
+  if (!best) return "";
+  const eta = rate > 0 ? ` · about ${C.fmtTime((best.cost - S.souls) / rate)}` : "";
+  return `Next: <b>${best.name}</b>. ${needMore(best.cost)}${eta}`;
+}
+function setHtml(id, html, cache) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
+const topCache = {};
 function renderTop() {
   const now = Date.now(), rate = C.sps(S, now);
   $("souls").textContent = C.fmt(S.souls);
-  $("rate").textContent = C.fmt(rate) + " souls/sec" + (S.totalEssence ? ` · ${S.essence} Essence` : "");
-  $("reap").textContent = `Reap  +${C.fmt(C.clickPower(S, now))}`;
+  $("rate").textContent = "+" + C.fmt(rate) + " souls/sec";
+  setHtml("resStrip", resStripHtml(), topCache);
+  $("reapGain").textContent = "+" + C.fmt(C.clickPower(S, now));
   $("cycleName").textContent = `CYCLE ${R[S.cycle]} · ${C.CYCLES[S.cycle].name.toUpperCase()}` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
-  const p = C.progress(S);
+  const p = C.progress(S), pct = Math.floor(p * 100);
   $("debtFill").style.width = (p * 100).toFixed(1) + "%";
-  $("debtText").textContent = (S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt") + `: ${C.fmt(S.run)} / ${C.fmt(C.goal(S))}`;
+  $("debtLabel").textContent = S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt";
+  $("debtPct").textContent = pct + "%";
+  $("debtText").textContent = `${C.fmt(S.run)} of ${C.fmt(C.goal(S))} souls`;
+  const bar = $("debtBar");
+  bar.setAttribute("aria-valuenow", pct);
+  bar.setAttribute("aria-valuetext", `${pct}%: ${exact(S.run)} of ${exact(C.goal(S))} souls`);
+  bar.title = `${exact(S.run)} / ${exact(C.goal(S))} souls. The bar is logarithmic, so early souls move it further.`;
+  setHtml("nextTarget", nextTargetHtml(rate), topCache);
   const a = $("ascend");
   if (S.cycle < C.FINAL_CYCLE) {
     const ok = C.canAscend(S);
     a.disabled = !ok;
-    a.textContent = ok ? `Be reborn  (+${C.essenceGain(S)} Essence)` : `Reborn at ${C.fmt(C.goal(S))} souls`;
+    a.textContent = ok ? `Be reborn (+${C.essenceGain(S)} Essence)` : `Rebirth opens at ${C.fmt(C.goal(S))} souls`;
     a.onclick = ascend;
+    $("ascendPreview").textContent = ok ? "You will gain Essence. Your Memories and Essence remain." : "Rebirth keeps your Memories and Essence.";
   } else {
     a.disabled = !S.finale.ready;
     a.textContent = S.finale.ready ? (S.finale.chosen ? "Return to the Veil" : "Face the Veil") : `The Veil opens at ${C.fmt(C.goal(S))} souls`;
     a.onclick = showFinale;
+    $("ascendPreview").textContent = S.finale.ready ? "Three paths remain. You will be asked to confirm." : "";
   }
   const bs = S.buffs.filter(b => b.until > now).map(b => `${BUFF_NAMES[b.id] || b.id} x${b.mult} (${Math.ceil((b.until - now) / 1000)}s)`);
   $("buffs").textContent = bs.join("  ·  ");
@@ -384,6 +654,21 @@ function renderTop() {
   if (S.spirit) { sp.hidden = false; sp.style.left = S.spirit.x + "%"; sp.style.top = S.spirit.y + "%"; } else sp.hidden = true;
   document.documentElement.style.setProperty("--accent", PAL[S.cycle].accent);
   document.documentElement.style.setProperty("--glow", PAL[S.cycle].glow);
+}
+
+// ------------------------------------------------------------ milestone announcements (few, polite)
+let watch = { cycle:0, bucket:0, canAsc:false, returned:0 };
+function resetWatch() { const p = C.progress(S) * 100; watch = { cycle:S.cycle, bucket:p >= 90 ? 90 : p >= 50 ? 50 : p >= 25 ? 25 : 0, canAsc:C.canAscend(S), returned:returnedCount() }; }
+function watchTick() {
+  if (watch.cycle !== S.cycle) { resetWatch(); return; }
+  const p = C.progress(S) * 100, b = p >= 90 ? 90 : p >= 50 ? 50 : p >= 25 ? 25 : 0;
+  if (b > watch.bucket) { watch.bucket = b; const m = `The harvest is ${b}% complete.`; log(m); announce(m); }
+  const ca = C.canAscend(S);
+  if (ca && !watch.canAsc) { log("Rebirth is available.", "story"); announce("Rebirth is available."); }
+  watch.canAsc = ca;
+  const rc = returnedCount();
+  if (rc > watch.returned) { const m = "An expedition has returned. Visit the Expedition Board."; toast(m); log(m, "story"); announce(m); }
+  watch.returned = rc;
 }
 
 // ------------------------------------------------------------ canvas
@@ -405,10 +690,10 @@ const hollows = [{ x:20, d:1, s:.12 }, { x:130, d:-1, s:.09 }, { x:165, d:1, s:.
 const crack = Array.from({ length:30 }, (_, i) => ({ y:i * 3, dx:Math.round(Math.random() * 4 - 2) }));
 const parts = []; let swing = 0;
 
-function sparkBurst(n) { for (let i = 0; i < n; i++) parts.push({ x:VX - 20 + Math.random() * 40, y:GROUND - Math.random() * 10, life:1, v:.3 + Math.random() * .5 }); }
+function sparkBurst(n) { if (lowMotion()) return; for (let i = 0; i < n; i++) parts.push({ x:VX - 20 + Math.random() * 40, y:GROUND - Math.random() * 10, life:1, v:.3 + Math.random() * .5 }); }
 function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 
-function draw(ts) {
+function draw(ts, still) {
   const pal = PAL[S.cycle], now = Date.now();
   const gradient = ctx.createLinearGradient(0, 0, 0, H);
   gradient.addColorStop(0, pal.sky[0]); gradient.addColorStop(.58, pal.sky[1]); gradient.addColorStop(1, pal.sky[2]);
@@ -468,7 +753,7 @@ function draw(ts) {
 
   // The Hollow silhouettes begin to stir in later cycles.
   if (S.cycle >= 3) hollows.slice(0, S.cycle - 2).forEach((h, i) => {
-    h.x += h.d * h.s; if (h.x < 4 || h.x > 150) h.d *= -1;
+    if (!still) { h.x += h.d * h.s; if (h.x < 4 || h.x > 150) h.d *= -1; }
     const y = GROUND - 8 + Math.sin(ts / 500 + i) * 1.2;
     ctx.fillStyle = "rgba(5,4,9,.9)"; ctx.beginPath(); ctx.ellipse(h.x + 4, y - 2, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "rgba(216,170,210,.8)"; ctx.shadowColor = pal.glow; ctx.shadowBlur = 5;
@@ -502,7 +787,8 @@ function draw(ts) {
   if (swing > 0) { swing--; ctx.globalAlpha = .65; ctx.strokeStyle = pal.glow; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(VX + 7, vy - 23, 15, -.8, .7); ctx.stroke(); ctx.globalAlpha = 1; }
 
   // Souls drift from the graves toward the Warden.
-  if (parts.length < 120 && Math.random() < Math.min(1, Math.log10(C.sps(S, now) + 1) * .1)) {
+  if (still) parts.length = 0;
+  if (!still && parts.length < 120 && Math.random() < Math.min(1, Math.log10(C.sps(S, now) + 1) * .1)) {
     const st = STONES[Math.floor(Math.random() * nStones)];
     parts.push({ x:st.x + 2, y:GROUND - st.h, life:1, v:.25 + Math.random() * .4 });
   }
@@ -534,18 +820,29 @@ wire($("tabs"), "[data-tab]", b => {
   const t = TABS.find(x => x.id === b.dataset.tab);
   tab = t.id; if (!t.open()) toast(t.hint); renderTab(true); renderTabs();
 });
+// Arrow-key navigation for the tab list (roving tabindex).
+$("tabs").addEventListener("keydown", e => {
+  const keys = { ArrowRight:1, ArrowLeft:-1, Home:"first", End:"last" };
+  if (!(e.key in keys)) return;
+  const ids = TABS.map(t => t.id), i = ids.indexOf(tab);
+  let n = keys[e.key] === "first" ? 0 : keys[e.key] === "last" ? ids.length - 1 : (i + keys[e.key] + ids.length) % ids.length;
+  e.preventDefault(); tab = ids[n]; renderTab(true); renderTabs();
+  const el = $("tabs").querySelector(`[data-tab="${tab}"]`); if (el) el.focus();
+});
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); swing = 5; sparkBurst(5); }
-$("spirit").addEventListener("pointerdown", e => {
-  e.preventDefault();
+function reap() { C.reap(S, Date.now()); swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+$("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
+$("spirit").addEventListener("click", e => { if (e.detail === 0) catchSpirit(); });
+function catchSpirit() {
   const r = C.catchSpirit(S, Date.now());
   if (!r) return;
   toast(r.kind === "souls" ? `The spirit gifts you ${C.fmt(r.amount)} souls.` : r.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s.");
   sparkBurst(20);
-});
+}
+// Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !(e.target && /input|textarea/i.test(e.target.tagName))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
 
 // ------------------------------------------------------------ main loops
@@ -554,21 +851,28 @@ setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
-  drain(); renderTop();
+  drain(); watchTick(); renderTop();
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
 window.addEventListener("beforeunload", save);
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
-(function frame(ts) { draw(ts); requestAnimationFrame(frame); })(0);
+let lastStill = 0;
+(function frame(ts) {
+  if (lowMotion()) { if (ts - lastStill > 500) { lastStill = ts; draw(0, true); } }
+  else draw(ts, false);
+  requestAnimationFrame(frame);
+})(0);
 
 function announceOffline(off) {
   if (off && off.gained > 0) log(`You were gone ${C.fmtTime(off.away)}. Your servants gathered ${C.fmt(off.gained)} souls.`);
 }
 
 // ------------------------------------------------------------ boot
+resetWatch();
 renderTop(); renderTab(true);
 if (S._offline) announceOffline(S._offline);
+if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 
 })();

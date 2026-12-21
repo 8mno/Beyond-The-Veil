@@ -62,11 +62,24 @@ const FINALE = {
     "Isolde's light rests in your palm. She is no longer forgetting her name.\n\n" +
     "Three paths remain. None of them leads back.",
   choices:{
-    redemption:{ label:"Mend the Veil",   sub:"Release every soul. Become the Threshold itself, a Warden who holds nothing back." },
-    liberation:{ label:"Break the Veil",  sub:"Shatter the border between life and death. No Court. No door. No promises." },
-    dominion:  { label:"Take the Throne", sub:"Devour the Court. Keep what you have gathered. Become Death." },
+    redemption:{ label:"Mend the Veil",   sub:"Release every soul. Become the Threshold itself, a Warden who holds nothing back.",
+      consequence:"Every soul you hold is released, and you become the Threshold itself." },
+    liberation:{ label:"Break the Veil",  sub:"Shatter the border between life and death. No Court. No door. No promises.",
+      consequence:"The border between life and death is shattered. There is no Court, no door and no promise of what follows." },
+    dominion:  { label:"Take the Throne", sub:"Devour the Court. Keep what you have gathered. Become Death.",
+      consequence:"The Court is devoured and every soul stays with you. You become Death." },
   },
 };
+
+// Presentation data for the UI blueprint (Phase 2F). Future cycles show name, goal and unlocks only: the story beat stays hidden until the cycle begins.
+const CYCLE_CARDS = {
+  1:{ goal:"Pay the debt",         unlocks:"Harvesters and the Sharper Scythe.",                    beat:"You wake in the grey with a debt and a scythe." },
+  2:{ goal:"Fill the Ledger",  unlocks:"Relics, Memories, spirits, the Memory Archive and Spirit Quarters.", beat:"Something follows you. It does not want to be harvested. It wants to be seen." },
+  3:{ goal:"Hold back the Tide", unlocks:"Rituals, the Ritual Chamber, the Expedition Board and the Sunken Cathedral.", beat:"The Hollows gather, and your hands remember how to fight them." },
+  4:{ goal:"Face the Court",   unlocks:"Hollow Servants, the Region Map and the Ashen Kingdom.", beat:"Something watches through your servants' empty eyes." },
+  5:{ goal:"Reach the Veil", unlocks:"The Hollow Forest and the final choice between three endings.", beat:"The Veil is thin as breath, and you must choose what you are." },
+};
+const SEALED = (cycle) => `This chamber remains sealed. Reach Cycle ${ROMAN[cycle]} to enter.`;
 
 const ENDINGS = {
   redemption:{ title:"The Last Warden", text:
@@ -88,5 +101,5 @@ const ENDINGS = {
 
 const NEWGAME = "Another life. Another harvest. This time, perhaps, you will remember sooner. The echoes of what you chose follow you, and the dead are a little more willing to be counted.";
 
-root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME };
+root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME, CYCLE_CARDS, SEALED };
 })(typeof window !== "undefined" ? window : globalThis);

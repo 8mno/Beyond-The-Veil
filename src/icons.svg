@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- Beyond the Veil icon set. Outline glyphs on a 64x64 grid; stroke, width and caps come from CSS (.icon) so they inherit text color.
+       Based on the blueprint's sample icons. Changed: Essence is a drop (spec says "flame or drop"; the sample was a star),
+       Mark is a stamped seal (the sample was nearly identical to Ritual). Added: lock, crown, break, door, check, clock, sliders, star. -->
+  <symbol id="i-soul" viewBox="0 0 64 64"><circle cx="32" cy="32" r="18"/><circle cx="32" cy="32" r="7"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 64 64"><path d="M8 32 Q32 5 56 32 Q32 59 8 32Z"/><circle cx="32" cy="32" r="7"/></symbol>
+  <symbol id="i-relic" viewBox="0 0 64 64"><path d="M32 5 L55 32 L32 59 L9 32Z"/><path d="M9 32 H55"/></symbol>
+  <symbol id="i-spirit" viewBox="0 0 64 64"><path d="M33 5 C42 20 53 24 48 43 C45 56 17 61 14 42 C11 28 25 22 27 12 C32 19 34 25 33 31 C41 24 39 15 33 5Z"/></symbol>
+  <symbol id="i-ritual" viewBox="0 0 64 64"><circle cx="32" cy="32" r="23"/><path d="M32 9 L38 26 L55 32 L38 38 L32 55 L26 38 L9 32 L26 26Z"/></symbol>
+  <symbol id="i-essence" viewBox="0 0 64 64"><path d="M32 6 C44 22 52 31 52 41 A20 20 0 0 1 12 41 C12 31 20 22 32 6Z"/><path d="M22 43 A10 10 0 0 0 31 52"/></symbol>
+  <symbol id="i-shard" viewBox="0 0 64 64"><path d="M18 7 H46 L58 26 L32 58 L6 26Z"/><path d="M18 7 L22 27 L32 58 M46 7 L42 27 L32 58 M6 26 H58"/></symbol>
+  <symbol id="i-fragment" viewBox="0 0 64 64"><path d="M10 52 Q9 12 54 10 Q54 49 10 52Z"/><path d="M10 52 Q29 31 48 17"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="14"/><path d="M32 8 V18 M32 46 V56 M8 32 H18 M46 32 H56"/></symbol>
+  <symbol id="i-expedition" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><path d="M42 20 L36 36 L20 44 L28 28Z"/></symbol>
+  <symbol id="i-region" viewBox="0 0 64 64"><path d="M10 56 V30 Q10 7 32 7 Q54 7 54 30 V56"/><path d="M21 56 V31 Q21 18 32 18 Q43 18 43 31 V56"/></symbol>
+  <symbol id="i-ending" viewBox="0 0 64 64"><path d="M16 57 V8 H48 V57"/><path d="M24 57 V17 H48"/><circle cx="40" cy="36" r="2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 64 64"><path d="M32 5 L39 24 L59 25 L43 38 L48 57 L32 46 L16 57 L21 38 L5 25 L25 24Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 64 64"><rect x="14" y="28" width="36" height="28" rx="3"/><path d="M22 28 V20 A10 10 0 0 1 42 20 V28"/><circle cx="32" cy="42" r="3"/></symbol>
+  <symbol id="i-door" viewBox="0 0 64 64"><path d="M12 57 V8 H44 V57"/><path d="M44 14 L58 20 V52 L44 57"/><circle cx="36" cy="34" r="2"/></symbol>
+  <symbol id="i-break" viewBox="0 0 64 64"><path d="M10 57 V30 Q10 7 27 7"/><path d="M37 7 Q54 7 54 30 V57"/><path d="M27 19 L34 29 L26 38 L34 49"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 64 64"><path d="M8 48 L12 18 L24 32 L32 12 L40 32 L52 18 L56 48Z"/><path d="M8 56 H56"/></symbol>
+  <symbol id="i-check" viewBox="0 0 64 64"><path d="M14 34 L27 47 L50 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><path d="M32 17 V32 L43 39"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 64 64"><path d="M8 20 H56 M8 44 H56"/><circle cx="22" cy="20" r="6"/><circle cx="42" cy="44" r="6"/></symbol>
+</svg>

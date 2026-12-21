@@ -3,158 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0a0910">
+<meta name="theme-color" content="#100D16">
 <meta name="description" content="Beyond the Veil — a gothic incremental RPG about souls, memory, and the last Warden.">
 <title>BEYOND THE VEIL — The Last Warden</title>
 <style>
+/* BEYOND THE VEIL - blueprint tokens (UI/UX blueprint, Phase 2F) */
 :root {
   color-scheme:dark;
-  --bg:#0a0910; --bg-soft:#100d18; --panel:#13101b; --panel-raised:#191423;
-  --panel-deep:#0e0c14; --edge:rgba(174,145,211,.17); --edge-strong:rgba(174,145,211,.32);
-  --text:#eee8f5; --dim:#968ba6; --muted:#665d75; --accent:#9571d8; --glow:#d8c9ee;
-  --gold:#c3a66a; --good:#a5c7a5; --bad:#d9798d;
+  --veil:#100D16; --obsidian:#1C1724; --raised:#272032;
+  --gold:#C7A66A; --lav:#B8AFC7; --ash:#EEE8DD; --teal:#718E8A; --rose:#8C5360;
+  --bg:var(--veil); --panel:var(--obsidian); --panel-raised:var(--raised);
+  --text:var(--ash); --dim:#A9A0B8; --muted:#8A8199;
+  --edge:rgba(184,175,199,.18); --edge-strong:rgba(184,175,199,.36);
+  --accent:#9571d8; --glow:#d8c9ee;
+  --good:#9dbdb8; --bad:#d58a9c; --warn:#d9bd82;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --shadow:0 24px 70px rgba(0,0,0,.36);
+  --touch:44px;
 }
 * { box-sizing:border-box; }
-html { min-width:320px; background:var(--bg); scroll-behavior:smooth; }
+html { min-width:320px; background:var(--veil); scroll-behavior:smooth; }
 body {
   margin:0; min-height:100vh; overflow-x:hidden; color:var(--text);
   background:
     radial-gradient(ellipse at 50% -18%, rgba(93,62,124,.22), transparent 54%),
     radial-gradient(ellipse at 88% 70%, rgba(56,37,75,.12), transparent 42%),
-    linear-gradient(145deg,#0a0910 0%,#100d17 48%,#09080e 100%);
-  font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,"Segoe UI",sans-serif;
-  letter-spacing:.01em;
+    linear-gradient(145deg,#100D16 0%,#14101c 48%,#0d0b13 100%);
+  font-family:var(--sans); font-size:14px; line-height:1.45; letter-spacing:.01em;
 }
 body:before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.18;
   background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"); }
 .ambient { position:fixed; width:32rem; height:32rem; border-radius:50%; filter:blur(100px); opacity:.09; pointer-events:none; z-index:0; }
 .ambient-one { top:8%; left:-18rem; background:#8a5db5; }
 .ambient-two { right:-20rem; bottom:0; background:#574079; }
+.sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+.skip-link { position:absolute; left:8px; top:-60px; z-index:100; padding:10px 14px; background:var(--obsidian); color:var(--gold); border:1px solid var(--gold); }
+.skip-link:focus { top:8px; }
+
+/* icons */
+.icon { width:1.25em; height:1.25em; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; vertical-align:-.25em; }
+.icon.lg { width:28px; height:28px; }
+.icon.xl { width:40px; height:40px; stroke-width:2.6; }
+
 #app { position:relative; z-index:1; width:min(1240px,100%); margin:0 auto; padding:42px 30px 24px; }
 .masthead { display:flex; align-items:center; gap:20px; padding:0 4px 30px; border-bottom:1px solid var(--edge); margin-bottom:26px; }
-.brand-mark { width:54px; height:54px; flex:0 0 54px; position:relative; display:grid; place-items:center; border:1px solid rgba(195,166,106,.4); transform:rotate(45deg); }
-.brand-mark:before,.brand-mark:after { content:""; position:absolute; inset:7px; border:1px solid rgba(195,166,106,.38); }
-.brand-mark:after { inset:16px; background:linear-gradient(135deg,rgba(195,166,106,.25),transparent); }
-.brand-mark span { width:8px; height:8px; background:var(--gold); box-shadow:0 0 18px rgba(195,166,106,.8); z-index:1; }
+.brand-mark { width:54px; height:54px; flex:0 0 54px; position:relative; display:grid; place-items:center; border:1px solid rgba(199,166,106,.4); transform:rotate(45deg); }
+.brand-mark:before,.brand-mark:after { content:""; position:absolute; inset:7px; border:1px solid rgba(199,166,106,.38); }
+.brand-mark:after { inset:16px; background:linear-gradient(135deg,rgba(199,166,106,.25),transparent); }
+.brand-mark span { width:8px; height:8px; background:var(--gold); box-shadow:0 0 18px rgba(199,166,106,.8); z-index:1; }
 .brand-copy { min-width:0; }
-.eyebrow { color:var(--gold); font-size:9px; font-weight:700; letter-spacing:.23em; text-transform:uppercase; }
-h1 { margin:5px 0 1px; font-family:Georgia,"Times New Roman",serif; font-weight:500; font-size:clamp(23px,3.5vw,37px); line-height:1.08; letter-spacing:.13em; color:#f1eaf7; }
-h1 span { color:#b69bd6; }
-.brand-subtitle { margin-top:7px; color:var(--dim); font-size:9px; letter-spacing:.34em; }
+.eyebrow { color:var(--gold); font-size:11px; font-weight:700; letter-spacing:.2em; text-transform:uppercase; }
+h1 { margin:5px 0 1px; font-family:var(--serif); font-weight:500; font-size:clamp(23px,3.5vw,37px); line-height:1.08; letter-spacing:.13em; color:var(--ash); }
+h1 span { color:var(--lav); }
+.brand-subtitle { margin-top:7px; color:var(--dim); font-size:11px; letter-spacing:.3em; }
 .header-side { margin-left:auto; text-align:right; align-self:center; }
-.status-label { display:flex; justify-content:flex-end; align-items:center; gap:8px; color:#a9b69d; font-size:9px; letter-spacing:.15em; }
-.status-label i { width:6px; height:6px; border-radius:50%; background:#9fbd8f; box-shadow:0 0 10px #9fbd8f; }
-#cycleName { margin-top:8px; color:var(--dim); font-size:10px; letter-spacing:.14em; }
+.status-label { display:flex; justify-content:flex-end; align-items:center; gap:8px; color:var(--good); font-size:11px; letter-spacing:.12em; }
+.status-label i { width:6px; height:6px; border-radius:50%; background:var(--teal); box-shadow:0 0 10px var(--teal); }
+#cycleName { margin-top:8px; color:var(--dim); font-size:12px; letter-spacing:.12em; }
 .game-layout { display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); align-items:start; gap:20px; }
-.panel { min-width:0; position:relative; overflow:hidden; border:1px solid var(--edge); border-radius:5px; background:linear-gradient(155deg,rgba(27,22,37,.96),rgba(15,13,21,.97)); box-shadow:var(--shadow),inset 0 1px rgba(255,255,255,.025); }
+.panel { min-width:0; position:relative; overflow:hidden; border:1px solid var(--edge); border-radius:8px; background:linear-gradient(155deg,rgba(32,26,43,.97),rgba(20,16,27,.98)); box-shadow:var(--shadow),inset 0 1px rgba(255,255,255,.025); }
 .harvest-panel { padding:25px; }
 .archive-panel { padding:25px 25px 18px; }
-.panel:before { content:""; position:absolute; inset:0 0 auto; height:1px; background:linear-gradient(90deg,transparent,rgba(195,166,106,.35),transparent); pointer-events:none; }
-.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:23px; }
-h2 { margin:5px 0 0; color:#eee7f4; font:500 23px/1.2 Georgia,"Times New Roman",serif; letter-spacing:.015em; }
-.sigil,.archive-seal { display:grid; place-items:center; width:35px; height:35px; color:var(--gold); border:1px solid rgba(195,166,106,.32); border-radius:50%; font-family:Georgia,serif; font-size:18px; }
-.resource-block { padding:18px 18px 15px; border:1px solid var(--edge); background:linear-gradient(110deg,rgba(7,6,11,.65),rgba(42,31,55,.26)); text-align:center; }
-.resource-caption { color:var(--dim); font-size:9px; letter-spacing:.22em; }
-#souls { margin:7px 0 3px; color:#e6d9f4; font:500 clamp(32px,5vw,45px)/1.05 Georgia,"Times New Roman",serif; letter-spacing:.025em; text-shadow:0 0 28px rgba(149,113,216,.22); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-#rate { color:#a99bb9; font-size:11px; min-height:17px; font-variant-numeric:tabular-nums; }
-.scene-frame { position:relative; margin:17px 0 14px; overflow:hidden; border:1px solid rgba(174,145,211,.22); background:#09080e; box-shadow:inset 0 0 55px rgba(0,0,0,.5); }
+.panel:before { content:""; position:absolute; inset:0 0 auto; height:1px; background:linear-gradient(90deg,transparent,rgba(199,166,106,.45),transparent); pointer-events:none; }
+.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+h2 { margin:5px 0 0; color:var(--ash); font:500 24px/1.2 var(--serif); letter-spacing:.015em; }
+h3 { margin:20px 0 10px; color:var(--gold); font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+.sigil,.archive-seal { display:grid; place-items:center; width:38px; height:38px; color:var(--gold); border:1px solid rgba(199,166,106,.35); border-radius:50%; }
+
+/* harvest hierarchy: 1 souls, 2 rate, 3 primary action, 4 progress, 5 next target */
+.resource-block { padding:18px 18px 14px; border:1px solid var(--edge); border-radius:6px; background:linear-gradient(110deg,rgba(10,8,15,.7),rgba(46,35,60,.28)); text-align:center; }
+.resource-caption { color:var(--dim); font-size:11px; letter-spacing:.2em; }
+#souls { margin:6px 0 3px; color:var(--ash); font:500 clamp(34px,5vw,48px)/1.05 var(--serif); letter-spacing:.02em; text-shadow:0 0 28px rgba(149,113,216,.25); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#rate { color:var(--lav); font-size:14px; min-height:20px; font-variant-numeric:tabular-nums; }
+.res-strip { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 14px; margin-top:10px; padding-top:10px; border-top:1px solid var(--edge); color:var(--dim); font-size:12px; }
+.res-strip:empty { display:none; }
+.res-strip span { display:inline-flex; align-items:center; gap:6px; font-variant-numeric:tabular-nums; }
+.res-strip b { color:var(--ash); font-weight:600; }
+.res-strip .icon { color:var(--gold); width:1.1em; height:1.1em; }
+.scene-frame { position:relative; margin:16px 0 14px; overflow:hidden; border:1px solid rgba(184,175,199,.22); border-radius:6px; background:#09080e; box-shadow:inset 0 0 55px rgba(0,0,0,.5); }
 .scene-frame:before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none; border:1px solid rgba(255,255,255,.035); }
-canvas#field { width:100%; height:auto; aspect-ratio:16/9; display:block; background:#09080e; image-rendering:auto; }
+canvas#field { width:100%; height:auto; aspect-ratio:16/9; display:block; background:#09080e; }
 .scene-vignette { position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(180deg,rgba(5,4,9,.08),transparent 42%,rgba(5,4,9,.42)); }
-.scene-label { position:absolute; top:12px; left:13px; z-index:2; display:flex; align-items:center; gap:8px; color:rgba(235,225,244,.7); font-size:8px; letter-spacing:.17em; text-shadow:0 1px 8px #000; }
+.scene-label { position:absolute; top:12px; left:13px; z-index:2; display:flex; align-items:center; gap:8px; color:rgba(238,232,221,.78); font-size:10px; letter-spacing:.15em; text-shadow:0 1px 8px #000; }
 .scene-label i { width:18px; height:1px; background:var(--gold); opacity:.7; }
-#spirit { position:absolute; z-index:3; width:11%; aspect-ratio:1; border:0; padding:0; cursor:pointer; background-size:100% 100%; background-color:transparent; filter:drop-shadow(0 0 12px rgba(216,201,238,.8)); animation:bob 1.8s ease-in-out infinite; }
+#spirit { position:absolute; z-index:3; width:11%; min-width:44px; aspect-ratio:1; border:0; padding:0; cursor:pointer; background-size:100% 100%; background-color:transparent; filter:drop-shadow(0 0 12px rgba(216,201,238,.8)); animation:bob 1.8s ease-in-out infinite; }
 @keyframes bob { 50% { transform:translateY(-7px); } }
 button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }
-button:focus-visible { outline:2px solid var(--glow); outline-offset:3px; }
-button:disabled { opacity:.42; cursor:not-allowed; }
-.primary-action { position:relative; width:100%; min-height:64px; display:flex; align-items:center; justify-content:center; gap:12px; border:1px solid rgba(195,166,106,.65); border-radius:3px; background:linear-gradient(110deg,#49365d,#30243e 58%,#40304e); box-shadow:0 8px 24px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.1); }
-.primary-action:hover:not(:disabled) { background:linear-gradient(110deg,#624977,#453254); box-shadow:0 8px 30px rgba(149,113,216,.2); }
+button:focus-visible,[tabindex]:focus-visible,a:focus-visible { outline:3px solid var(--glow); outline-offset:2px; }
+button:disabled { cursor:not-allowed; }
+.primary-action { position:relative; width:100%; min-height:68px; display:flex; align-items:center; justify-content:center; gap:14px; border:1px solid var(--gold); border-radius:6px; background:linear-gradient(110deg,#4d3a62,#33263f 58%,#44334f); box-shadow:0 8px 24px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.12); }
+.primary-action:hover:not(:disabled) { background:linear-gradient(110deg,#654b7a,#483556); box-shadow:0 8px 30px rgba(149,113,216,.25); }
 .primary-action:active:not(:disabled) { transform:translateY(1px); }
-#reap { text-align:center; font:500 20px Georgia,"Times New Roman",serif; letter-spacing:.08em; }
-#reap small { display:block; color:#c2b2cf; font:700 8px system-ui,sans-serif; letter-spacing:.2em; }
-.action-icon { color:#e2c78c; font-size:19px; }
+.action-icon { width:26px; height:26px; color:var(--gold); stroke-width:2.6; }
+.reap-copy { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; }
+.reap-title { font:500 22px/1.1 var(--serif); letter-spacing:.06em; }
+#reapHint { color:var(--lav); font:700 11px var(--sans); letter-spacing:.14em; }
 .progress-block { margin-top:20px; }
-.progress-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--dim); font-size:10px; letter-spacing:.04em; }
-.progress-mark { color:var(--gold); }
-.bar { height:5px; overflow:hidden; margin-top:9px; border-radius:8px; background:#08070c; border:1px solid rgba(174,145,211,.15); }
-.bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#74539b,#c3a66a); box-shadow:0 0 12px rgba(149,113,216,.6); transition:width .3s; }
-.ascension-action { width:100%; margin-top:13px; padding:12px 14px; border:1px solid var(--edge-strong); border-radius:3px; background:rgba(255,255,255,.025); color:#d2c4df; font-size:11px; letter-spacing:.04em; text-align:center; }
-.ascension-action:hover:not(:disabled) { border-color:rgba(195,166,106,.55); background:rgba(195,166,106,.07); }
-#buffs { min-height:17px; margin-top:11px; color:#b4c69f; font-size:10px; text-align:center; }
-.field-log { margin-top:17px; padding-top:15px; border-top:1px solid var(--edge); }
-#log { height:56px; overflow:hidden; margin-top:8px; color:#94899e; font:italic 11px/1.6 Georgia,serif; }
-#log .story { color:#c6addd; }
+.progress-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; color:var(--ash); font-size:13px; }
+.progress-title { font-weight:600; }
+.progress-pct { color:var(--gold); font-weight:700; font-variant-numeric:tabular-nums; }
+.bar { height:10px; overflow:hidden; margin-top:8px; border-radius:8px; background:#0a080f; border:1px solid var(--edge-strong); }
+.bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#74539b,var(--gold)); box-shadow:0 0 12px rgba(149,113,216,.6); transition:width .3s; }
+.progress-nums { margin-top:6px; color:var(--dim); font-size:12px; font-variant-numeric:tabular-nums; }
+.next-target { margin-top:8px; padding:9px 11px; border-left:2px solid var(--teal); background:rgba(113,142,138,.08); color:var(--lav); font-size:12px; line-height:1.5; }
+.next-target:empty { display:none; }
+.next-target b { color:var(--ash); }
+.ascension-action { width:100%; min-height:var(--touch); margin-top:14px; padding:12px 14px; border:1px solid var(--edge-strong); border-radius:6px; background:rgba(255,255,255,.03); color:var(--lav); font-size:13px; text-align:center; }
+.ascension-action:not(:disabled) { border-color:var(--gold); color:var(--ash); background:rgba(199,166,106,.1); }
+.ascension-action:hover:not(:disabled) { background:rgba(199,166,106,.18); }
+.ascension-action:disabled { opacity:.75; }
+.ascend-preview { margin-top:6px; color:var(--dim); font-size:12px; text-align:center; min-height:16px; }
+#buffs { min-height:17px; margin-top:10px; color:var(--good); font-size:12px; text-align:center; }
+.field-log { margin-top:16px; padding-top:14px; border-top:1px solid var(--edge); }
+#log { height:76px; overflow:hidden; margin-top:8px; color:var(--dim); font:italic 13px/1.55 var(--serif); }
+#log .story { color:var(--lav); }
+
+/* archive */
 .archive-heading { margin-bottom:8px; }
-.archive-intro { margin-bottom:19px; color:var(--dim); font:italic 12px/1.5 Georgia,serif; }
-.archive-seal { font-size:14px; letter-spacing:.05em; }
-#tabs { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 13px; border-top:1px solid var(--edge); border-bottom:1px solid var(--edge); margin-bottom:16px; }
-#tabs button { padding:8px 10px; border:1px solid transparent; border-radius:2px; background:transparent; color:#93889f; font-size:10px; letter-spacing:.04em; }
-#tabs button:hover:not(:disabled) { color:#e9dff2; background:rgba(255,255,255,.035); }
-#tabs button.on { border-color:rgba(149,113,216,.35); background:rgba(111,79,145,.2); color:#e3d5f0; box-shadow:inset 0 -1px var(--accent); }
-#tabs button.lock { opacity:.38; }
-#tabBody { min-height:450px; max-height:68vh; overflow-y:auto; padding:0 5px 8px 0; scrollbar-color:#554363 transparent; scrollbar-width:thin; }
-.item { display:block; width:100%; margin-bottom:9px; padding:13px 14px; border:1px solid var(--edge); border-radius:3px; background:rgba(255,255,255,.022); text-align:left; box-shadow:none; }
-.item:hover:not(:disabled) { border-color:var(--edge-strong); background:rgba(149,113,216,.075); }
+.archive-intro { margin-bottom:16px; color:var(--dim); font:italic 14px/1.5 var(--serif); }
+.tabs-wrap { position:relative; border-top:1px solid var(--edge); border-bottom:1px solid var(--edge); margin-bottom:14px; }
+#tabs { display:flex; flex-wrap:wrap; gap:4px; padding:8px 0; }
+#tabs button { display:inline-flex; align-items:center; gap:6px; min-height:var(--touch); padding:8px 12px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--dim); font-size:13px; letter-spacing:.02em; white-space:nowrap; }
+#tabs button:hover { color:var(--ash); background:rgba(255,255,255,.04); }
+#tabs button[aria-selected="true"] { border-color:rgba(199,166,106,.55); background:rgba(199,166,106,.12); color:var(--ash); box-shadow:inset 0 -2px var(--gold); }
+#tabs button.lock { color:var(--muted); }
+#tabs .dot { width:7px; height:7px; border-radius:50%; background:var(--gold); }
+#tabBody { min-height:450px; max-height:70vh; overflow-y:auto; padding:2px 6px 10px 2px; scrollbar-color:#554363 transparent; scrollbar-width:thin; }
+
+/* unified cards */
+.item,.card { display:block; width:100%; margin:0 0 10px; padding:14px 15px; border:1px solid var(--edge); border-radius:8px; background:var(--obsidian); text-align:left; color:var(--text); }
+button.card:hover:not(:disabled) { border-color:var(--gold); background:var(--raised); }
+.card.is-off { opacity:.8; }
+button.card:disabled .card-cost { color:var(--muted); }
+.card.maxed { border-color:rgba(113,142,138,.65); }
+.card.sealed { border-style:dashed; background:transparent; color:var(--dim); }
+.card-head { display:flex; align-items:flex-start; gap:12px; }
+.card-icon { display:grid; place-items:center; width:40px; height:40px; flex:0 0 40px; border:1px solid rgba(199,166,106,.3); border-radius:8px; color:var(--gold); background:rgba(0,0,0,.2); }
+.card-title { flex:1; min-width:0; }
+.card-name { display:block; color:var(--ash); font:600 15px/1.25 var(--sans); }
+.card-desc { display:block; margin-top:3px; color:var(--dim); font-size:13px; line-height:1.45; }
+.card-cost { flex:0 0 auto; text-align:right; color:var(--gold); font:700 14px var(--sans); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.card-cost small { display:block; margin-top:2px; color:var(--dim); font:500 11px var(--sans); }
+.card-foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-top:10px; padding-top:9px; border-top:1px solid var(--edge); color:var(--dim); font-size:12px; font-variant-numeric:tabular-nums; }
+.card-foot .gain { color:var(--good); font-weight:600; }
+.card-foot .need { color:var(--warn); }
+.tag { display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 7px; border:1px solid currentColor; border-radius:99px; font:700 10px var(--sans); letter-spacing:.1em; vertical-align:2px; white-space:nowrap; }
+.tag .icon { width:11px; height:11px; stroke-width:4; }
+.tag.perm { color:var(--gold); } .tag.run { color:var(--lav); } .tag.temp { color:var(--teal); }
+.intro { margin:0 0 12px; padding:11px 13px; border:1px solid var(--edge); border-radius:8px; background:rgba(255,255,255,.02); color:var(--lav); font-size:13px; line-height:1.55; }
+.intro b { color:var(--ash); }
+.note { padding:10px 4px; color:var(--dim); font-size:13px; line-height:1.6; }
+.dim { color:var(--dim); } .small { font-size:12px; }
 .row { display:flex; justify-content:space-between; gap:10px; }
 .qty { display:flex; gap:6px; margin-bottom:12px; }
-.qty button { flex:1; padding:7px 4px; border:1px solid var(--edge); border-radius:2px; background:rgba(255,255,255,.025); color:var(--dim); text-align:center; font-size:10px; }
-.qty button.on { border-color:var(--accent); background:rgba(149,113,216,.18); color:#eee5f6; }
-.note { padding:14px 4px; color:var(--dim); font-size:12px; line-height:1.65; }
-h3 { margin:18px 0 9px; color:var(--gold); font-size:9px; letter-spacing:.2em; text-transform:uppercase; }
-.maxed { border-color:rgba(165,199,165,.45); }
-.entry { margin:0 0 13px; padding:3px 0 3px 13px; border-left:1px solid var(--accent); color:#aaa0b4; font:12px/1.7 Georgia,serif; white-space:pre-wrap; }
-.entry b { display:block; margin-bottom:4px; color:#e1d3ec; font:600 10px system-ui,sans-serif; letter-spacing:.06em; }
-.trophies { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:8px; }
-.trophy { padding:11px; border:1px solid var(--edge); border-radius:2px; color:var(--dim); font-size:10px; line-height:1.5; opacity:.42; }
-.trophy.got { opacity:1; border-color:rgba(195,166,106,.4); background:rgba(195,166,106,.035); }
-.trophy b { display:block; margin-bottom:4px; color:var(--text); }
-.archive-foot { display:flex; justify-content:space-between; gap:8px; padding-top:14px; border-top:1px solid var(--edge); color:#675d71; font-size:8px; letter-spacing:.16em; }
-.site-footer { display:flex; justify-content:center; gap:14px; padding:24px 0 0; color:#62586d; font-size:8px; letter-spacing:.22em; }
+.qty button { flex:1; min-height:var(--touch); padding:8px 4px; border:1px solid var(--edge); border-radius:6px; background:rgba(255,255,255,.03); color:var(--dim); text-align:center; font-size:13px; font-weight:600; }
+.qty button[aria-pressed="true"] { border-color:var(--gold); background:rgba(199,166,106,.14); color:var(--ash); }
+.qty button:hover { color:var(--ash); }
+.bar.thin { height:7px; margin:0; }
+
+/* Sanctum rooms */
+.rooms { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.rooms button { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; min-height:84px; padding:12px 6px 10px; border:1px solid var(--edge); border-radius:48px 48px 8px 8px; background:linear-gradient(180deg,var(--raised),var(--obsidian)); color:var(--dim); text-align:center; font-size:12px; line-height:1.25; }
+.rooms button .icon { width:24px; height:24px; color:var(--gold); }
+.rooms button b { color:var(--ash); font-size:12px; }
+.rooms button small { font-size:11px; color:var(--dim); }
+.rooms button[aria-current="true"] { border-color:var(--gold); box-shadow:inset 0 0 0 1px rgba(199,166,106,.45),0 0 18px rgba(199,166,106,.12); }
+.rooms button.sealed { background:transparent; border-style:dashed; }
+.rooms button.sealed .icon { color:var(--muted); }
+.rooms .badge { position:absolute; top:6px; right:10px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--gold); color:#1a1320; font:800 11px/18px var(--sans); }
+.room-view { padding-top:2px; }
+.room-title { margin:0 0 4px; color:var(--ash); font:500 19px/1.2 var(--serif); }
+.sealed-msg { margin:6px 0 14px; padding:16px; border:1px dashed var(--edge-strong); border-radius:8px; color:var(--lav); font:italic 15px/1.55 var(--serif); text-align:center; }
+.spirit-card .portrait { display:grid; place-items:center; width:56px; height:56px; flex:0 0 56px; border-radius:50%; border:1px solid var(--lav); background:radial-gradient(circle at 50% 35%,rgba(216,201,238,.3),transparent 70%); color:var(--glow); }
+.spirit-card .portrait .icon { width:30px; height:30px; stroke-width:2.6; }
+.status-pill { display:inline-block; margin-top:6px; padding:2px 8px; border:1px solid var(--teal); border-radius:99px; color:var(--teal); font:700 11px var(--sans); letter-spacing:.06em; }
+.status-pill.away { border-color:var(--warn); color:var(--warn); }
+.status-pill.ready { border-color:var(--gold); color:var(--gold); }
+.exp-card .exp-meta { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; color:var(--dim); font-size:12px; }
+.exp-card .exp-meta span { display:inline-flex; align-items:center; gap:5px; }
+.risk { font-weight:700; } .risk.low { color:var(--good); } .risk.mid { color:var(--warn); } .risk.high { color:var(--bad); }
+.exp-times { display:flex; justify-content:space-between; margin:8px 0 5px; color:var(--dim); font-size:12px; }
+.regions { display:grid; gap:10px; }
+.region { padding:0; overflow:hidden; border:1px solid var(--edge); border-radius:8px; background:var(--obsidian); }
+.region .vista { height:54px; display:flex; align-items:flex-end; justify-content:center; padding-bottom:6px; color:rgba(238,232,221,.55); }
+.region .vista .icon { width:26px; height:26px; }
+.region.closed .vista { filter:grayscale(1); opacity:.55; }
+.region .rbody { padding:12px 14px 13px; }
+.region[data-r="cemetery"] .vista { background:linear-gradient(#1e1830,#10131a); }
+.region[data-r="cathedral"] .vista { background:linear-gradient(#112023,#0d1519); }
+.region[data-r="ashen"] .vista { background:linear-gradient(#2a1a1f,#150f12); }
+.region[data-r="hollow"] .vista { background:linear-gradient(#14231d,#0b1310); }
+.region[data-r="citadel"] .vista { background:linear-gradient(#2b2236,#120e18); }
+.cyc-grid { display:grid; gap:8px; margin-bottom:6px; }
+.cyc { padding:12px 14px; border:1px solid var(--edge); border-radius:8px; background:var(--obsidian); }
+.cyc.now { border-color:var(--gold); }
+.cyc.future { background:transparent; border-style:dashed; color:var(--dim); }
+.cyc .row b { color:var(--ash); font:600 14px var(--sans); }
+.cyc .goal { color:var(--gold); font:700 12px var(--sans); white-space:nowrap; }
+.cyc p { margin:5px 0 0; color:var(--dim); font-size:13px; line-height:1.5; }
+.entry { margin:0 0 13px; padding:3px 0 3px 13px; border-left:1px solid var(--accent); color:var(--lav); font:14px/1.7 var(--serif); white-space:pre-wrap; }
+.entry.glow { border-color:var(--glow); }
+.entry b { display:block; margin-bottom:4px; color:var(--ash); font:600 12px var(--sans); letter-spacing:.06em; }
+.trophies { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+.trophy { padding:11px; border:1px solid var(--edge); border-radius:8px; color:var(--dim); font-size:12px; line-height:1.5; }
+.trophy:not(.got) { border-style:dashed; }
+.trophy.got { border-color:rgba(199,166,106,.5); background:rgba(199,166,106,.05); }
+.trophy b { display:block; margin-bottom:4px; color:var(--ash); font-size:13px; }
+.setting { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:var(--touch); }
+.setting .val { color:var(--gold); font-weight:700; font-size:13px; }
+.card.danger { border-color:var(--rose); }
+.card.danger .card-name { color:#e2a9b6; }
+.archive-foot { display:flex; justify-content:space-between; gap:8px; padding-top:14px; border-top:1px solid var(--edge); color:var(--muted); font-size:10px; letter-spacing:.14em; }
+.site-footer { display:flex; justify-content:center; gap:14px; padding:24px 0 0; color:var(--muted); font-size:10px; letter-spacing:.2em; }
 .site-footer span+span:before { content:"·"; margin-right:14px; color:var(--gold); }
 #flash { position:fixed; inset:0; z-index:50; pointer-events:none; background:#e9ddf7; opacity:0; transition:opacity .8s; }
 #flash.on { opacity:.72; transition:none; }
 #toasts { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:45; display:flex; flex-direction:column; gap:7px; align-items:center; pointer-events:none; width:min(92vw,520px); }
-.toast { padding:10px 15px; border:1px solid var(--edge-strong); border-radius:3px; background:rgba(23,18,31,.96); color:#e8dff0; box-shadow:0 12px 35px rgba(0,0,0,.4); font-size:11px; animation:rise .35s ease-out; }
-.toast.story { border-color:rgba(195,166,106,.45); color:#d7c2e8; font:italic 12px Georgia,serif; }
-#modal { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(4,3,7,.84); backdrop-filter:blur(12px); }
+.toast { padding:11px 15px; border:1px solid var(--edge-strong); border-radius:8px; background:rgba(28,23,36,.97); color:var(--ash); box-shadow:0 12px 35px rgba(0,0,0,.4); font-size:13px; animation:rise .35s ease-out; }
+.toast.story { border-color:rgba(199,166,106,.5); color:var(--lav); font:italic 14px var(--serif); }
+
+/* modal and confirmation sheets */
+#modal { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(8,6,12,.86); backdrop-filter:blur(10px); }
 #modal[hidden], #spirit[hidden] { display:none; }
-#modal .box { position:relative; width:min(570px,100%); max-height:92vh; overflow-y:auto; padding:31px; border:1px solid rgba(195,166,106,.38); border-radius:4px; background:linear-gradient(145deg,#211a2b,#110e17); box-shadow:0 30px 100px rgba(0,0,0,.65); animation:rise .4s ease-out; }
-.modal-ornament { margin-bottom:15px; color:var(--gold); font-size:21px; }
-#mkicker { color:var(--gold); font-size:9px; letter-spacing:.2em; text-transform:uppercase; }
-#mtitle { margin:8px 0 14px; color:#f0e8f5; font:500 27px Georgia,serif; }
-.modal-rule { width:55px; height:1px; margin-bottom:17px; background:var(--gold); opacity:.65; }
-#mtext { color:#c5bacd; font:13px/1.8 Georgia,serif; white-space:pre-wrap; }
+#modal .box { position:relative; width:min(580px,100%); max-height:92vh; overflow-y:auto; padding:30px; border:1px solid rgba(199,166,106,.45); border-radius:10px; background:linear-gradient(145deg,#241c2f,#14101b); box-shadow:0 30px 100px rgba(0,0,0,.65); animation:rise .4s ease-out; }
+.modal-ornament { margin-bottom:12px; color:var(--gold); }
+.modal-ornament .icon { width:24px; height:24px; }
+#mkicker { color:var(--gold); font-size:11px; letter-spacing:.18em; text-transform:uppercase; }
+#mtitle { margin:8px 0 14px; color:var(--ash); font:500 27px/1.2 var(--serif); }
+.modal-rule { width:55px; height:1px; margin-bottom:16px; background:var(--gold); opacity:.65; }
+#mtext { color:var(--lav); font:15px/1.75 var(--serif); white-space:pre-wrap; }
+#mtext.rich { white-space:normal; }
 #mbtns { display:flex; flex-direction:column; gap:8px; margin-top:22px; }
-#mbtns button { padding:12px 14px; border:1px solid var(--edge-strong); border-radius:2px; background:rgba(255,255,255,.035); text-align:center; font-size:11px; }
-#mbtns button:hover { border-color:var(--gold); background:rgba(195,166,106,.08); }
-#mbtns small { display:block; margin-top:5px; color:var(--dim); font-size:10px; line-height:1.5; }
+#mbtns button { display:flex; align-items:center; gap:14px; min-height:48px; padding:12px 14px; border:1px solid var(--edge-strong); border-radius:8px; background:rgba(255,255,255,.04); text-align:left; font-size:14px; }
+#mbtns button:hover { border-color:var(--gold); background:rgba(199,166,106,.08); }
+#mbtns button.primary { border-color:var(--gold); background:rgba(199,166,106,.14); }
+#mbtns button.danger { border-color:var(--rose); background:rgba(140,83,96,.16); }
+#mbtns button.plain { justify-content:center; text-align:center; }
+#mbtns .emblem { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border:1px solid var(--gold); border-radius:50%; color:var(--gold); }
+#mbtns .emblem .icon { width:26px; height:26px; stroke-width:2.6; }
+#mbtns .btn-copy { flex:1; }
+#mbtns small { display:block; margin-top:4px; color:var(--dim); font-size:12px; line-height:1.5; }
+.sheet-cols { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 4px; font:13px/1.5 var(--sans); }
+.sheet-cols div { padding:10px 12px; border:1px solid var(--edge); border-radius:8px; }
+.sheet-cols h4 { margin:0 0 6px; font:700 11px var(--sans); letter-spacing:.14em; text-transform:uppercase; }
+.sheet-cols .lost h4 { color:var(--bad); } .sheet-cols .kept h4 { color:var(--teal); }
+.sheet-cols ul { margin:0; padding-left:16px; color:var(--lav); }
+.sheet-gain { margin:10px 0 0; padding:10px 12px; border:1px solid var(--gold); border-radius:8px; color:var(--ash); font:600 14px var(--sans); }
+.sheet-gain .icon { color:var(--gold); }
+.sheet-line { margin:12px 0 0; font:14px/1.6 var(--sans); color:var(--lav); }
 @keyframes rise { from { opacity:0; transform:translateY(10px); } }
-@media (max-width:900px) { #app { padding:30px 20px 20px; } .game-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; } .harvest-panel,.archive-panel { padding:19px; } #tabs button { padding:7px 8px; } }
+
+@media (max-width:900px) { #app { padding:30px 20px 20px; } .game-layout { gap:14px; } .harvest-panel,.archive-panel { padding:19px; } }
+@media (max-width:760px) { .game-layout { grid-template-columns:1fr; } }
 @media (max-width:700px) {
-  #app { padding:22px 14px 18px; }
-  .masthead { gap:14px; padding-bottom:20px; margin-bottom:17px; }
-  .brand-mark { width:42px; height:42px; flex-basis:42px; }
-  .header-side { max-width:110px; }
-  .status-label { font-size:7px; letter-spacing:.08em; }
-  #cycleName { font-size:8px; line-height:1.5; }
-  .game-layout { grid-template-columns:1fr; }
-  .harvest-panel,.archive-panel { padding:20px; }
+  #app { padding:20px 12px 18px; }
+  .masthead { gap:12px; padding-bottom:18px; margin-bottom:16px; }
+  .brand-mark { width:40px; height:40px; flex-basis:40px; }
+  .header-side { max-width:130px; }
+  .status-label { font-size:10px; letter-spacing:.06em; }
+  #cycleName { font-size:11px; line-height:1.4; }
+  .harvest-panel,.archive-panel { padding:16px; }
+  .primary-action { min-height:72px; }
+  /* scrollable one-row tab strip, 48px targets */
+  .tabs-wrap:after { content:""; position:absolute; top:0; right:0; bottom:0; width:28px; pointer-events:none; background:linear-gradient(90deg,transparent,#14101b); }
+  #tabs { flex-wrap:nowrap; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none; padding-right:28px; }
+  #tabs::-webkit-scrollbar { display:none; }
+  #tabs button { min-height:48px; scroll-snap-align:start; }
+  .qty button,.ascension-action { min-height:48px; }
   #tabBody { min-height:300px; max-height:none; }
-  .site-footer { padding-top:18px; font-size:7px; }
+  .card-desc { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .rooms { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #modal { align-items:flex-end; padding:0; }
+  #modal .box { width:100%; max-height:88vh; padding:22px 18px 26px; border-radius:14px 14px 0 0; }
+  .sheet-cols { grid-template-columns:1fr; }
+  #mbtns button { min-height:52px; }
 }
 @media (max-width:390px) {
-  #app { padding-inline:10px; }
+  #app { padding-inline:8px; }
   .brand-mark { display:none; }
   h1 { font-size:22px; letter-spacing:.08em; }
-  .brand-subtitle { font-size:8px; }
-  .harvest-panel,.archive-panel { padding:15px; }
-  .panel-heading { margin-bottom:17px; }
-  h2 { font-size:21px; }
-  #tabs { gap:3px; }
-  #tabs button { padding:7px 6px; font-size:9px; }
+  .brand-subtitle { font-size:10px; }
+  .harvest-panel,.archive-panel { padding:13px; }
+  .rooms button small { display:none; }
+  .card-head { gap:9px; }
+  .card-icon { width:34px; height:34px; flex-basis:34px; }
 }
+/* motion: honours the system setting and the in-game Low motion switch */
+html.low-motion *,html.low-motion *:before,html.low-motion *:after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+html.low-motion #spirit { animation:none; }
 @media (prefers-reduced-motion:reduce) {
   *,*:before,*:after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
@@ -162,10 +299,38 @@ h3 { margin:18px 0 9px; color:var(--gold); font-size:9px; letter-spacing:.2em; t
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- Beyond the Veil icon set. Outline glyphs on a 64x64 grid; stroke, width and caps come from CSS (.icon) so they inherit text color.
+       Based on the blueprint's sample icons. Changed: Essence is a drop (spec says "flame or drop"; the sample was a star),
+       Mark is a stamped seal (the sample was nearly identical to Ritual). Added: lock, crown, break, door, check, clock, sliders, star. -->
+  <symbol id="i-soul" viewBox="0 0 64 64"><circle cx="32" cy="32" r="18"/><circle cx="32" cy="32" r="7"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 64 64"><path d="M8 32 Q32 5 56 32 Q32 59 8 32Z"/><circle cx="32" cy="32" r="7"/></symbol>
+  <symbol id="i-relic" viewBox="0 0 64 64"><path d="M32 5 L55 32 L32 59 L9 32Z"/><path d="M9 32 H55"/></symbol>
+  <symbol id="i-spirit" viewBox="0 0 64 64"><path d="M33 5 C42 20 53 24 48 43 C45 56 17 61 14 42 C11 28 25 22 27 12 C32 19 34 25 33 31 C41 24 39 15 33 5Z"/></symbol>
+  <symbol id="i-ritual" viewBox="0 0 64 64"><circle cx="32" cy="32" r="23"/><path d="M32 9 L38 26 L55 32 L38 38 L32 55 L26 38 L9 32 L26 26Z"/></symbol>
+  <symbol id="i-essence" viewBox="0 0 64 64"><path d="M32 6 C44 22 52 31 52 41 A20 20 0 0 1 12 41 C12 31 20 22 32 6Z"/><path d="M22 43 A10 10 0 0 0 31 52"/></symbol>
+  <symbol id="i-shard" viewBox="0 0 64 64"><path d="M18 7 H46 L58 26 L32 58 L6 26Z"/><path d="M18 7 L22 27 L32 58 M46 7 L42 27 L32 58 M6 26 H58"/></symbol>
+  <symbol id="i-fragment" viewBox="0 0 64 64"><path d="M10 52 Q9 12 54 10 Q54 49 10 52Z"/><path d="M10 52 Q29 31 48 17"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="14"/><path d="M32 8 V18 M32 46 V56 M8 32 H18 M46 32 H56"/></symbol>
+  <symbol id="i-expedition" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><path d="M42 20 L36 36 L20 44 L28 28Z"/></symbol>
+  <symbol id="i-region" viewBox="0 0 64 64"><path d="M10 56 V30 Q10 7 32 7 Q54 7 54 30 V56"/><path d="M21 56 V31 Q21 18 32 18 Q43 18 43 31 V56"/></symbol>
+  <symbol id="i-ending" viewBox="0 0 64 64"><path d="M16 57 V8 H48 V57"/><path d="M24 57 V17 H48"/><circle cx="40" cy="36" r="2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 64 64"><path d="M32 5 L39 24 L59 25 L43 38 L48 57 L32 46 L16 57 L21 38 L5 25 L25 24Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 64 64"><rect x="14" y="28" width="36" height="28" rx="3"/><path d="M22 28 V20 A10 10 0 0 1 42 20 V28"/><circle cx="32" cy="42" r="3"/></symbol>
+  <symbol id="i-door" viewBox="0 0 64 64"><path d="M12 57 V8 H44 V57"/><path d="M44 14 L58 20 V52 L44 57"/><circle cx="36" cy="34" r="2"/></symbol>
+  <symbol id="i-break" viewBox="0 0 64 64"><path d="M10 57 V30 Q10 7 27 7"/><path d="M37 7 Q54 7 54 30 V57"/><path d="M27 19 L34 29 L26 38 L34 49"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 64 64"><path d="M8 48 L12 18 L24 32 L32 12 L40 32 L52 18 L56 48Z"/><path d="M8 56 H56"/></symbol>
+  <symbol id="i-check" viewBox="0 0 64 64"><path d="M14 34 L27 47 L50 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24"/><path d="M32 17 V32 L43 39"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 64 64"><path d="M8 20 H56 M8 44 H56"/><circle cx="22" cy="20" r="6"/><circle cx="42" cy="44" r="6"/></symbol>
+</svg>
+
+<a class="skip-link" href="#tabBody">Skip to the archive</a>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="ambient ambient-one" aria-hidden="true"></div>
 <div class="ambient ambient-two" aria-hidden="true"></div>
 <div id="flash"></div>
-<div id="toasts" aria-live="polite"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 <div id="app">
   <header class="masthead">
     <div class="brand-mark" aria-hidden="true"><span></span></div>
@@ -181,40 +346,44 @@ h3 { margin:18px 0 9px; color:var(--gold); font-size:9px; letter-spacing:.2em; t
   </header>
 
   <main class="game-layout">
-    <section class="panel harvest-panel" id="harvest" aria-label="Soul harvest">
+    <section class="panel harvest-panel" id="harvest" aria-labelledby="harvestTitle">
       <div class="panel-heading">
-        <div><div class="eyebrow">YOUR CURRENT BURDEN</div><h2>The Harvest</h2></div>
-        <div class="sigil" aria-hidden="true">✧</div>
+        <div><div class="eyebrow">YOUR CURRENT BURDEN</div><h2 id="harvestTitle">The Harvest</h2></div>
+        <div class="sigil" aria-hidden="true"><svg class="icon"><use href="#i-soul"/></svg></div>
       </div>
       <div class="resource-block">
         <div class="resource-caption">SOULS COLLECTED</div>
-        <div id="souls" aria-live="polite">0</div>
+        <div id="souls">0</div>
         <div id="rate"></div>
+        <div id="resStrip" class="res-strip"></div>
       </div>
       <div id="stage" class="scene-frame">
         <div class="scene-vignette" aria-hidden="true"></div>
-        <div class="scene-label"><span>THE BETWEEN</span><i></i><span>WANDERER'S FIELD</span></div>
-        <canvas id="field" width="768" height="432" aria-label="A spectral field watched over by the Warden"></canvas>
-        <button id="spirit" hidden aria-label="Catch wandering spirit"></button>
+        <div class="scene-label" aria-hidden="true"><span>THE BETWEEN</span><i></i><span>WANDERER'S FIELD</span></div>
+        <canvas id="field" width="768" height="432" role="img" aria-label="A spectral field watched over by the Warden. Decorative."></canvas>
+        <button id="spirit" hidden aria-label="Catch the wandering spirit"></button>
       </div>
-      <button id="reap" class="primary-action"><span class="action-icon">✧</span><span>Reap</span><small>GATHER THE LOST</small></button>
+      <button id="reap" class="primary-action" aria-describedby="reapHint"><svg class="icon action-icon" aria-hidden="true"><use href="#i-soul"/></svg><span class="reap-copy"><span class="reap-title">Reap the Lost</span><small id="reapHint">GATHER THE LOST <span id="reapGain"></span></small></span></button>
       <div class="progress-block">
-        <div class="progress-meta"><span id="debtText"></span><span class="progress-mark">✦</span></div>
-        <div class="bar"><i id="debtFill"></i></div>
+        <div class="progress-meta"><span id="debtLabel" class="progress-title"></span><span id="debtPct" class="progress-pct"></span></div>
+        <div class="bar" id="debtBar" role="progressbar" aria-labelledby="debtLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="debtFill"></i></div>
+        <div id="debtText" class="progress-nums"></div>
+        <div id="nextTarget" class="next-target"></div>
       </div>
       <button id="ascend" class="wide ascension-action"></button>
+      <div id="ascendPreview" class="ascend-preview"></div>
       <div id="buffs"></div>
       <div class="field-log"><div class="eyebrow">ECHOES IN THE DARK</div><div id="log"></div></div>
     </section>
 
-    <section class="panel archive-panel" id="side" aria-label="Game archive">
+    <section class="panel archive-panel" id="side" aria-labelledby="archiveTitle">
       <div class="panel-heading archive-heading">
-        <div><div class="eyebrow">THE WARDEN'S RECORD</div><h2>Sanctum Archive</h2></div>
-        <div class="archive-seal" aria-hidden="true">V</div>
+        <div><div class="eyebrow">THE WARDEN'S RECORD</div><h2 id="archiveTitle">Sanctum Archive</h2></div>
+        <div class="archive-seal" aria-hidden="true"><svg class="icon"><use href="#i-region"/></svg></div>
       </div>
       <div class="archive-intro">What is gathered here may yet change what waits beyond.</div>
-      <nav id="tabs" aria-label="Game sections"></nav>
-      <div id="tabBody" tabindex="0"></div>
+      <div class="tabs-wrap"><div id="tabs" role="tablist" aria-label="Archive sections"></div></div>
+      <div id="tabBody" role="tabpanel" tabindex="0"></div>
       <div class="archive-foot"><span>BEYOND THE VEIL</span><span>✧</span><span>EST. AFTER THE END</span></div>
     </section>
   </main>
@@ -222,8 +391,8 @@ h3 { margin:18px 0 9px; color:var(--gold); font-size:9px; letter-spacing:.2em; t
 </div>
 
 <div id="modal" hidden>
-  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle">
-    <div class="modal-ornament" aria-hidden="true">✧</div>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle" aria-describedby="mtext" tabindex="-1">
+    <div class="modal-ornament" aria-hidden="true"><svg class="icon"><use href="#i-star"/></svg></div>
     <div id="mkicker"></div>
     <div id="mtitle"></div>
     <div class="modal-rule"></div>
@@ -297,11 +466,24 @@ const FINALE = {
     "Isolde's light rests in your palm. She is no longer forgetting her name.\n\n" +
     "Three paths remain. None of them leads back.",
   choices:{
-    redemption:{ label:"Mend the Veil",   sub:"Release every soul. Become the Threshold itself, a Warden who holds nothing back." },
-    liberation:{ label:"Break the Veil",  sub:"Shatter the border between life and death. No Court. No door. No promises." },
-    dominion:  { label:"Take the Throne", sub:"Devour the Court. Keep what you have gathered. Become Death." },
+    redemption:{ label:"Mend the Veil",   sub:"Release every soul. Become the Threshold itself, a Warden who holds nothing back.",
+      consequence:"Every soul you hold is released, and you become the Threshold itself." },
+    liberation:{ label:"Break the Veil",  sub:"Shatter the border between life and death. No Court. No door. No promises.",
+      consequence:"The border between life and death is shattered. There is no Court, no door and no promise of what follows." },
+    dominion:  { label:"Take the Throne", sub:"Devour the Court. Keep what you have gathered. Become Death.",
+      consequence:"The Court is devoured and every soul stays with you. You become Death." },
   },
 };
+
+// Presentation data for the UI blueprint (Phase 2F). Future cycles show name, goal and unlocks only: the story beat stays hidden until the cycle begins.
+const CYCLE_CARDS = {
+  1:{ goal:"Pay the debt",         unlocks:"Harvesters and the Sharper Scythe.",                    beat:"You wake in the grey with a debt and a scythe." },
+  2:{ goal:"Fill the Ledger",  unlocks:"Relics, Memories, spirits, the Memory Archive and Spirit Quarters.", beat:"Something follows you. It does not want to be harvested. It wants to be seen." },
+  3:{ goal:"Hold back the Tide", unlocks:"Rituals, the Ritual Chamber, the Expedition Board and the Sunken Cathedral.", beat:"The Hollows gather, and your hands remember how to fight them." },
+  4:{ goal:"Face the Court",   unlocks:"Hollow Servants, the Region Map and the Ashen Kingdom.", beat:"Something watches through your servants' empty eyes." },
+  5:{ goal:"Reach the Veil", unlocks:"The Hollow Forest and the final choice between three endings.", beat:"The Veil is thin as breath, and you must choose what you are." },
+};
+const SEALED = (cycle) => `This chamber remains sealed. Reach Cycle ${ROMAN[cycle]} to enter.`;
 
 const ENDINGS = {
   redemption:{ title:"The Last Warden", text:
@@ -323,7 +505,7 @@ const ENDINGS = {
 
 const NEWGAME = "Another life. Another harvest. This time, perhaps, you will remember sooner. The echoes of what you chose follow you, and the dead are a little more willing to be counted.";
 
-root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME };
+root.Story = { ROMAN, CHAPTERS, FRAGMENTS, FINALE, ENDINGS, NEWGAME, CYCLE_CARDS, SEALED };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -1019,13 +1201,35 @@ else root.Core = API;
 
 </script>
 <script>
-// BEYOND THE VEIL - UI
+// BEYOND THE VEIL - UI (Phase 2F: blueprint implementation)
 (function () {
 "use strict";
-const C = Core, ST = Story;
+const C = Core, ST = Story, Wd = Core.World;
 const $ = id => document.getElementById(id);
 const KEY = "soulHarvest_v2";
+const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the game save
 const R = ST.ROMAN;
+
+// ------------------------------------------------------------ ui prefs (separate from the save)
+const P = (function () {
+  const p = { qty:1, motion:"auto", rooms:{} };
+  try {
+    const r = JSON.parse(localStorage.getItem(PKEY));
+    if (r) {
+      if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
+      if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
+      if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
+    }
+  } catch (e) { /* defaults */ }
+  return p;
+})();
+function saveP() { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* ignore */ } }
+function lowMotion() {
+  if (P.motion === "on") return true;
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+}
+function applyMotion() { document.documentElement.classList.toggle("low-motion", lowMotion()); }
+applyMotion();
 
 // ------------------------------------------------------------ state
 function loadGame() {
@@ -1041,12 +1245,31 @@ function loadGame() {
 }
 let S = loadGame();
 let pickSpirit = null;
-let tab = "reapers", qty = 1, lastHtml = "", lastTab = "";
+let tab = "reapers", qty = P.qty, lastHtml = "", lastTab = "", roomSel = null;
 
 function save() {
   S.lastSave = Date.now();
   try { localStorage.setItem(KEY, C.serialize(S)); return true; } catch (e) { return false; }
 }
+
+// ------------------------------------------------------------ small view helpers
+const ico = (n, c) => `<svg class="icon${c ? " " + c : ""}" aria-hidden="true" focusable="false"><use href="#i-${n}"/></svg>`;
+const TAGS = { perm:["PERMANENT", "star"], run:["THIS RUN", "soul"], temp:["TEMPORARY", "clock"] };
+const tagHtml = k => k ? `<span class="tag ${k}">${ico(TAGS[k][1])}${TAGS[k][0]}</span>` : "";
+const RES_ICON = { essence:"essence", shards:"shard", fragments:"fragment", marks:"mark" };
+const RES_NAME = { essence:"Essence", shards:"Shards", fragments:"Fragments", marks:"Marks" };
+const exact = n => Math.floor(n).toLocaleString("en-US");
+const needMore = c => `Need ${C.fmt(Math.max(0, c - S.souls))} more`;
+function card(o) {
+  const cost = o.cost != null ? `<span class="card-cost">${o.cost}${o.costNote ? `<small>${o.costNote}</small>` : ""}</span>` : "";
+  const head = `<span class="card-head"><span class="card-icon">${ico(o.icon || "soul")}</span><span class="card-title"><span class="card-name">${o.title}${tagHtml(o.tag)}</span>${o.desc ? `<span class="card-desc">${o.desc}</span>` : ""}</span>${cost}</span>`;
+  const foot = o.foot ? `<span class="card-foot">${o.foot}</span>` : "";
+  const cls = "card " + (o.cls || "");
+  if (o.act) return `<button class="${cls}" data-act="${o.act}" data-id="${o.id || ""}"${o.q != null ? ` data-q="${o.q}"` : ""}${o.disabled ? " disabled" : ""}>${head}${foot}</button>`;
+  return `<div class="${cls}">${head}${foot}</div>`;
+}
+const sealedCard = (icon, title, line) => card({ icon:"lock", title, desc:line, cls:"sealed" });
+function announce(msg) { const el = $("sr-status"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 30); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -1061,21 +1284,88 @@ function toast(msg, cls) {
   $("toasts").appendChild(t);
   setTimeout(() => t.remove(), cls === "story" ? 9000 : 5000);
 }
-const modalQueue = []; let modalOpen = false;
+// A modal is {kicker,title,text|html,buttons:[{label,sub,icon,cls,fn,keep}],esc,focus}. `esc` = index of the button Escape presses.
+const modalQueue = []; let modalOpen = false, modalOpener = null, curModal = null;
 function showModal(m) { modalQueue.push(m); if (!modalOpen) nextModal(); }
 function nextModal() {
   const m = modalQueue.shift();
-  if (!m) { modalOpen = false; $("modal").hidden = true; return; }
-  modalOpen = true; $("modal").hidden = false;
+  if (!m) {
+    modalOpen = false; curModal = null; $("modal").hidden = true;
+    if (modalOpener && modalOpener.isConnected) { try { modalOpener.focus(); } catch (e) { /* ignore */ } }
+    modalOpener = null; return;
+  }
+  if (!modalOpen) modalOpener = document.activeElement;
+  modalOpen = true; curModal = m; $("modal").hidden = false;
   $("mkicker").textContent = m.kicker || "";
   $("mtitle").textContent = m.title || "";
-  $("mtext").textContent = m.text || "";
+  const mt = $("mtext");
+  if (m.html) { mt.innerHTML = m.html; mt.classList.add("rich"); } else { mt.textContent = m.text || ""; mt.classList.remove("rich"); }
   const b = $("mbtns"); b.innerHTML = "";
-  (m.buttons || [{ label:"Continue" }]).forEach(btn => {
+  const btns = m.buttons || [{ label:"Continue" }];
+  m.esc = m.esc != null ? m.esc : (btns.length === 1 ? 0 : -1);
+  btns.forEach(btn => {
     const el = document.createElement("button");
-    el.innerHTML = btn.label + (btn.sub ? `<small>${btn.sub}</small>` : "");
+    el.type = "button";
+    if (btn.cls) el.className = btn.cls;
+    el.innerHTML = (btn.icon ? `<span class="emblem">${ico(btn.icon)}</span>` : "") + `<span class="btn-copy">${btn.label}${btn.sub ? `<small>${btn.sub}</small>` : ""}</span>`;
     el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep) nextModal(); };
     b.appendChild(el);
+  });
+  const f = b.children[m.focus != null ? m.focus : 0];
+  if (f) f.focus();
+}
+document.addEventListener("keydown", e => {
+  if (!modalOpen || !curModal) return;
+  if (e.key === "Escape" && curModal.esc >= 0) { e.preventDefault(); const el = $("mbtns").children[curModal.esc]; if (el) el.click(); }
+  else if (e.key === "Tab") {
+    const f = Array.from($("mbtns").querySelectorAll("button"));
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+// ------------------------------------------------------------ confirmation sheets
+function listHtml(a) { return `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`; }
+function ascendSheet() {
+  if (!C.canAscend(S)) return;
+  const gain = C.essenceGain(S), next = C.CYCLES[Math.min(S.cycle + 1, C.FINAL_CYCLE)];
+  showModal({
+    kicker:`Rebirth · Cycle ${R[S.cycle]} to Cycle ${R[Math.min(S.cycle + 1, C.FINAL_CYCLE)]}`, title:"Be reborn?",
+    html:`<p class="sheet-line">The current harvest will end. Your Memories and Essence will remain.</p>` +
+      `<p class="sheet-gain">${ico("essence")} You gain <b>${gain} Essence</b> and begin Cycle ${R[S.cycle + 1]}: ${next.name}.</p>` +
+      `<div class="sheet-cols"><div class="lost"><h4>${ico("clock")} Lost</h4>${listHtml(["Souls and harvesters", "Scythe upgrades", "Relics", "Ritual cooldowns and active boosts"])}</div>` +
+      `<div class="kept"><h4>${ico("star")} Kept</h4>${listHtml(["Essence and Memories", "Sanctuary rooms, spirits and boons", "Trophies and endings"])}</div></div>`,
+    buttons:[{ label:"Be reborn", cls:"primary plain", fn:doAscend }, { label:"Stay in this life", cls:"plain" }], esc:1,
+  });
+}
+function doAscend() {
+  if (!C.canAscend(S)) return;
+  const gain = C.essenceGain(S);
+  C.ascend(S);
+  flash(); parts.length = 0; resetWatch();
+  log(`You are reborn. +${gain} Essence.`);
+  announce(`You are reborn. Gained ${gain} Essence.`);
+  save(); drain(); renderTab(true); renderTop();
+}
+function newGamePlusSheet() {
+  showModal({
+    kicker:"New Game+", title:"Begin again?",
+    html:`<p class="sheet-line">Everything resets except what the Warden has already proven.</p>` +
+      `<p class="sheet-gain">${ico("star")} Each ending you have seen grants +50% to everything.</p>` +
+      `<div class="sheet-cols"><div class="lost"><h4>${ico("clock")} Lost</h4>${listHtml(["This run and its cycle", "Essence and Memories", "Souls, harvesters, relics"])}</div>` +
+      `<div class="kept"><h4>${ico("star")} Kept</h4>${listHtml(["Endings and trophies", "Your Sanctuary"])}</div></div>`,
+    buttons:[{ label:"Begin New Game+", cls:"primary plain", fn:newGamePlus }, { label:"Not yet", cls:"plain" }], esc:1, focus:1,
+  });
+}
+function resetSheet() {
+  showModal({
+    kicker:"Delete all progress", title:"Erase everything?",
+    html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
+    buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
+      localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+    } }], esc:0, focus:0,
   });
 }
 
@@ -1086,14 +1376,23 @@ function showChapter(n) {
   if (S.skipStory) return;
   showModal({ kicker:`Cycle ${R[n]}`, title:ch.title, text:ch.text });
 }
+const EMBLEM = { redemption:"door", liberation:"break", dominion:"crown" };
 function showFinale() {
   const f = ST.FINALE;
   const buttons = C.ENDINGS.map(id => ({
-    label:f.choices[id].label, sub:f.choices[id].sub,
-    fn:() => C.chooseEnding(S, id),
+    label:f.choices[id].label, sub:f.choices[id].consequence, icon:EMBLEM[id],
+    fn:() => endingSheet(id),
   }));
-  buttons.push({ label:"Not yet" });
-  showModal({ kicker:"Cycle V", title:f.title, text:f.text, buttons });
+  buttons.push({ label:"Not yet", cls:"plain" });
+  showModal({ kicker:"Cycle V", title:f.title, text:f.text, buttons, esc:buttons.length - 1 });
+}
+function endingSheet(id) {
+  const c = ST.FINALE.choices[id];
+  showModal({
+    kicker:"Your choice", title:c.label + "?",
+    html:`<p class="sheet-gain">${ico(EMBLEM[id])} ${c.consequence}</p><p class="sheet-line">This ending will be recorded. You may return to the Veil afterwards and choose another path.</p>`,
+    buttons:[{ label:"Choose this path", cls:"primary plain", fn:() => C.chooseEnding(S, id) }, { label:"Go back", cls:"plain", fn:showFinale }], esc:1, focus:1,
+  });
 }
 function showEnding(id) {
   const e = ST.ENDINGS[id];
@@ -1101,7 +1400,7 @@ function showEnding(id) {
   showModal({
     kicker:`Ending ${seen} of 3`, title:e.title, text:e.text + (seen < 3 ? "" : "\n\nYou have walked every path."),
     buttons:[
-      { label:"Begin New Game+", sub:"Start over. Each ending you have seen grants +50% to everything.", fn:newGamePlus },
+      { label:"Begin New Game+", sub:"Start over. Each ending you have seen grants +50% to everything.", fn:newGamePlusSheet },
       { label:"Remain in the Veil", sub:"Keep playing. You can return and choose differently." },
     ],
   });
@@ -1127,20 +1426,11 @@ function handle(e) {
 function drain() { while (S.queue.length) handle(S.queue.shift()); }
 
 // ------------------------------------------------------------ actions
-function flash() { const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
-
-function ascend() {
-  if (!C.canAscend(S)) return;
-  const gain = C.essenceGain(S);
-  if (!confirm(`Be reborn? Your souls, reapers and relics are lost. You gain ${gain} Essence and a lasting multiplier.`)) return;
-  C.ascend(S);
-  flash(); parts.length = 0;
-  log(`You are reborn. +${gain} Essence.`);
-  save(); drain();
-}
+function flash() { if (lowMotion()) return; const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
+function ascend() { ascendSheet(); }
 function newGamePlus() {
   S = C.newGamePlus(S);
-  flash(); parts.length = 0; lastHtml = ""; tab = "reapers";
+  flash(); parts.length = 0; lastHtml = ""; tab = "reapers"; resetWatch(); roomSel = null;
   log(ST.NEWGAME, "story"); toast("New Game+ begun.");
   save();
 }
@@ -1153,6 +1443,20 @@ function bulkCost(g, q) {
   for (; k < q; k++) total += C.genCost(S, g, n0 + k);
   return { k:q, total };
 }
+// Exact souls/sec change if `k` more of generator g were owned (milestone doublings included). Restores state afterwards.
+function rateDelta(g, k) {
+  if (k < 1) return 0;
+  const now = Date.now(), had = Object.prototype.hasOwnProperty.call(S.owned, g.id), n = S.owned[g.id], before = C.sps(S, now);
+  S.owned[g.id] = (n || 0) + k;
+  let after; try { after = C.sps(S, now); } finally { if (had) S.owned[g.id] = n; else delete S.owned[g.id]; }
+  return after - before;
+}
+function relicDelta(r) {
+  const now = Date.now(), before = C.sps(S, now);
+  S.relics[r.id] = true;
+  let after; try { after = C.sps(S, now); } finally { delete S.relics[r.id]; }
+  return after - before;
+}
 function exportSave() {
   const s = btoa(unescape(encodeURIComponent(C.serialize(S))));
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => toast("Save copied to clipboard."), () => prompt("Copy your save:", s));
@@ -1161,9 +1465,10 @@ function exportSave() {
 function importSave() {
   const s = prompt("Paste your save:");
   if (!s) return;
-  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; save(); toast("Save loaded."); }
+  try { S = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
   catch (e) { toast("That save could not be read."); }
 }
+function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
 function act(el) {
   const a = el.dataset.act, id = el.dataset.id, now = Date.now();
@@ -1178,194 +1483,318 @@ function act(el) {
     case "click": C.buyClick(S); break;
     case "relic": C.buyRelic(S, id); break;
     case "mem": C.buyMemory(S, id); break;
-    case "room": C.World.restoreRoom(S, id); break;
-    case "boon": C.World.buyBoon(S, id); break;
+    case "room": if (Wd.restoreRoom(S, id)) { announce(`${Wd.ROOM_BY_ID[id].name} restored.`); } break;
+    case "boon": Wd.buyBoon(S, id); break;
     case "pick": pickSpirit = id; break;
-    case "send": { const sp = C.World.idleExplorers(S).find(x => x.id === pickSpirit) || C.World.idleExplorers(S)[0]; if (sp && C.World.startExpedition(S, id, sp.id, now)) { log(`${sp.name} departs: ${C.World.EXP_BY_ID[id].name}.`); save(); } break; }
-    case "claim": { const r = C.World.claimExpedition(S, id, now); if (r) { const g = Object.entries(r.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing"; log(`${r.spirit.name} returns (${r.success ? "success" : "shaken"}): ${g}`, "story"); save(); showModal({ kicker:`${r.spirit.name}, ${r.spirit.title}`, title:r.exp.name, text:(r.success ? r.exp.find : `${r.spirit.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` }); } break; }
-    case "quest": { const q = C.World.completeQuest(S, id); if (q) { const sp = C.World.SPIRIT_BY_ID[id]; log(`${sp.name}: ${q.title}`, "story"); save(); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); } break; }
+    case "goroom": roomSel = id; P.rooms[id] = 1; saveP(); break;
+    case "gotab": setTab(id); return;
+    case "send": {
+      const sp = Wd.idleExplorers(S).find(x => x.id === pickSpirit) || Wd.idleExplorers(S)[0];
+      if (sp && Wd.startExpedition(S, id, sp.id, now)) {
+        const e = Wd.EXP_BY_ID[id];
+        log(`${sp.name} departs: ${e.name}.`); toast(`${sp.name} departs for the ${Wd.REGION_INFO[e.region].name}. Back in ${C.fmtTime(e.mins * 60)}.`); save();
+      }
+      break;
+    }
+    case "claim": { const r = Wd.claimExpedition(S, id, now); if (r) { const g = Object.entries(r.gain).filter(([, v]) => v).map(([k, v]) => `+${v} ${k}`).join(", ") || "nothing"; log(`${r.spirit.name} returns (${r.success ? "success" : "shaken"}): ${g}`, "story"); save(); showModal({ kicker:`${r.spirit.name}, ${r.spirit.title}`, title:r.exp.name, text:(r.success ? r.exp.find : `${r.spirit.name} turned back before finding anything certain, shaken but safe.`) + `\n\nReturned with: ${g}.` }); } break; }
+    case "quest": { const q = Wd.completeQuest(S, id); if (q) { const sp = Wd.SPIRIT_BY_ID[id]; log(`${sp.name}: ${q.title}`, "story"); save(); showModal({ kicker:`${sp.name}, ${sp.title}`, title:q.title, text:q.outro }); } break; }
     case "ritual": C.useRitual(S, id, now); break;
-    case "qty": qty = el.dataset.q === "max" ? "max" : parseInt(el.dataset.q, 10); break;
+    case "qty": qty = el.dataset.q === "max" ? "max" : parseInt(el.dataset.q, 10); P.qty = qty; saveP(); break;
     case "auto": S.autoOn = !S.autoOn; break;
     case "save": toast(save() ? "Saved." : "Could not save (storage blocked?)."); break;
     case "export": exportSave(); break;
     case "import": importSave(); break;
     case "skip": S.skipStory = !S.skipStory; break;
-    case "ngplus": if (confirm("Begin New Game+? Everything resets except your endings, trophies and Sanctuary.")) newGamePlus(); break;
-    case "reset": if (confirm("Delete ALL progress, including endings?")) { localStorage.removeItem(KEY); S = C.newState(); lastHtml = ""; parts.length = 0; } break;
+    case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
+    case "ngplus": newGamePlusSheet(); break;
+    case "reset": resetSheet(); break;
   }
   renderTab(true); renderTop();
 }
 
 // ------------------------------------------------------------ tab content
 const TABS = [
-  { id:"reapers",   label:"Harvesters",   open:() => true },
-  { id:"relics",    label:"Relics",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
-  { id:"memories",  label:"Memories",  open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
-  { id:"rituals",   label:"Rituals",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
-  { id:"sanctuary", label:"Sanctuary", open:() => true },
-  { id:"chronicle", label:"Chronicle", open:() => true },
-  { id:"trophies",  label:"Legacies",  open:() => true },
-  { id:"menu",      label:"Settings",      open:() => true },
+  { id:"reapers",   label:"Harvesters", icon:"spirit",   open:() => true },
+  { id:"relics",    label:"Relics",     icon:"relic",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
+  { id:"memories",  label:"Memories",   icon:"memory",   open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
+  { id:"rituals",   label:"Rituals",    icon:"ritual",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
+  { id:"sanctuary", label:"Sanctuary",  icon:"region",   open:() => true },
+  { id:"chronicle", label:"Chronicle",  icon:"fragment", open:() => true },
+  { id:"trophies",  label:"Legacies",   icon:"star",     open:() => true },
+  { id:"menu",      label:"Settings",   icon:"sliders",  open:() => true },
 ];
 
 function reapersHtml() {
-  let h = `<div class="qty">${[1, 10, 100, "max"].map(q => `<button data-act="qty" data-q="${q}" class="${q === qty ? "on" : ""}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
+  let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);
-  h += `<button class="item" data-act="click" ${S.souls < cc ? "disabled" : ""}><div class="row"><b>Sharper Scythe (Lv ${S.clickLevel})</b><span>${C.fmt(cc)}</span></div><div class="dim small">+1 base reaping power</div></button>`;
+  h += card({ act:"click", icon:"relic", title:`Sharper Scythe`, desc:`Level ${S.clickLevel}. +1 base reaping power.`, cost:C.fmt(cc), costNote:"souls", disabled:S.souls < cc,
+    foot:S.souls < cc ? `<span class="need">${needMore(cc)}</span>` : `<span class="gain">Reaping power +1</span>` });
   for (const g of C.GENS) {
     if (!C.genVisible(S, g)) continue;
     const n = S.owned[g.id] || 0, b = bulkCost(g, qty);
-    const dis = qty === "max" ? b.k < 1 : S.souls < b.total;
+    const afford = qty === "max" ? b.k >= 1 : S.souls >= b.total;
+    const k = qty === "max" ? Math.max(1, b.k) : qty;
+    const price = qty === "max" ? (b.k ? b.total : C.genCost(S, g)) : b.total;
     const each = g.sps * C.genMult(S, g) * C.globalMult(S);
     const nm = C.MILESTONES.find(m => m > n);
-    h += `<button class="item" data-act="gen" data-id="${g.id}" ${dis ? "disabled" : ""}>` +
-      `<div class="row"><b>${g.name}</b><span>x${n}</span></div>` +
-      `<div class="row"><span class="dim small">${g.desc}</span><span>${qty === "max" ? (b.k ? `+${b.k} · ` : "") : ""}${C.fmt(qty === "max" ? (b.k ? b.total : C.genCost(S, g)) : b.total)}</span></div>` +
-      `<div class="dim small">${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</div></button>`;
+    const d = rateDelta(g, k);
+    h += card({ act:"gen", id:g.id, icon:"spirit", title:`${g.name} <span class="dim small">owned ${n}</span>`, desc:g.desc,
+      cost:C.fmt(price), costNote:qty === "max" ? (b.k ? `buy ${b.k}` : "buy 1") : `buy ${qty}`, disabled:!afford,
+      foot:`<span class="gain">+${C.fmt(d)} souls/sec</span><span>${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</span>` +
+        (afford ? "" : `<span class="need">${needMore(price)}</span>`) });
   }
   return h;
 }
 function relicsHtml() {
   const vis = C.RELICS.filter(r => C.relicVisible(S, r)).sort((a, b) => a.cost - b.cost);
   const have = C.RELICS.filter(r => S.relics[r.id]).length;
-  let h = `<div class="note">Relics are lost when you are reborn. Owned this life: ${have}</div>`;
-  if (!vis.length) return h + `<div class="note">No relics within reach. Own more reapers and keep harvesting.</div>`;
+  let h = `<div class="intro">${tagHtml("run")} <b>Relics</b> are lost when you are reborn. Owned this life: ${have}</div>`;
+  if (!vis.length) return h + `<div class="note">No relics within reach. Own more harvesters and keep harvesting.</div>`;
   for (const r of vis.slice(0, 10)) {
-    h += `<button class="item" data-act="relic" data-id="${r.id}" ${S.souls < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${C.fmt(r.cost)}</span></div><div class="dim small">${r.desc}</div></button>`;
+    const aff = S.souls >= r.cost;
+    const d = r.click ? 0 : relicDelta(r);
+    h += card({ act:"relic", id:r.id, icon:"relic", title:r.name, desc:r.desc, cost:C.fmt(r.cost), costNote:"souls", disabled:!aff,
+      foot:(r.click ? `<span class="gain">Reaping power x${r.mult}</span>` : `<span class="gain">+${C.fmt(d)} souls/sec</span>`) + (aff ? "" : `<span class="need">${needMore(r.cost)}</span>`) });
   }
   if (vis.length > 10) h += `<div class="note">${vis.length - 10} more relics are hidden in the dark.</div>`;
   return h;
 }
 function memoriesHtml() {
-  let h = `<div class="note">Essence: <b style="color:var(--glow)">${S.essence}</b> · Memories are permanent and survive rebirth.</div>`;
+  let h = `<div class="intro">${tagHtml("perm")} <b>Memories</b> survive rebirth. Essence: <b>${S.essence}</b></div>`;
   if (S.totalEssence === 0) return h + `<div class="note">Complete your first life to earn Essence.</div>`;
   for (const m of C.MEMORIES) {
     const lv = C.memLevel(S, m.id), max = lv >= m.max;
-    if (!C.memAvailable(S, m)) { h += `<div class="item dim small" style="padding:6px 4px"><b>${m.name}</b> · unlocks in Cycle ${R[m.req]}</div>`; continue; }
+    if (!C.memAvailable(S, m)) { h += sealedCard("lock", m.name, `Unlocks in Cycle ${R[m.req]}`); continue; }
     const c = C.memCost(S, m);
-    h += `<button class="item ${max ? "maxed" : ""}" data-act="mem" data-id="${m.id}" ${max || S.essence < c ? "disabled" : ""}><div class="row"><b>${m.name}</b><span>${max ? "MAX" : c + " Ess"}</span></div><div class="row dim small"><span>${m.desc}</span><span>${lv}/${m.max}</span></div></button>`;
+    h += card({ act:"mem", id:m.id, icon:"memory", title:m.name, tag:"perm", desc:m.desc, cost:max ? "MAX" : c, costNote:max ? "" : "Essence", disabled:max || S.essence < c, cls:max ? "maxed" : "",
+      foot:`<span>Level ${lv} of ${m.max}</span>` + (!max && S.essence < c ? `<span class="need">Need ${c - S.essence} more Essence</span>` : "") });
   }
   return h;
 }
 function ritualsHtml() {
   const now = Date.now();
-  let h = `<h3>Rituals</h3>`;
+  let h = `<div class="intro">${tagHtml("temp")} <b>Rituals</b> grant short boosts, then rest on a cooldown. They reset when you are reborn.</div><h3>Rituals</h3>`;
   for (const r of C.RITUALS) {
-    if (S.cycle < r.unlock) { h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.unlock]}</div>`; continue; }
+    if (S.cycle < r.unlock) { h += sealedCard("lock", r.name, `Unlocks in Cycle ${R[r.unlock]}`); continue; }
     const left = C.ritualLeft(S, r, now), ready = C.ritualReady(S, r, now);
-    h += `<button class="item" data-act="ritual" data-id="${r.id}" ${ready ? "" : "disabled"}><div class="row"><b>${r.name}</b><span>${ready ? "Ready" : C.fmtTime(left)}</span></div><div class="dim small">${r.desc} · cooldown ${C.fmtTime(C.ritualCd(S, r))}</div></button>`;
+    h += card({ act:"ritual", id:r.id, icon:"ritual", title:r.name, tag:"temp", desc:r.desc, cost:ready ? "Ready" : C.fmtTime(left), costNote:ready ? "" : "until ready", disabled:!ready,
+      foot:`<span>Cooldown ${C.fmtTime(C.ritualCd(S, r))}</span>` });
   }
   h += `<h3>Servants</h3>`;
   if (S.cycle < 4) h += `<div class="note">Servants answer in Cycle IV.</div>`;
-  else if (!C.unlocked(S, "automation")) h += `<div class="note">Learn "Hollow Servants" in Memories to auto-buy reapers.</div>`;
-  else h += `<button class="item" data-act="auto"><div class="row"><b>Auto-buy reapers</b><span>${S.autoOn ? "ON" : "OFF"}</span></div><div class="dim small">Buys the best-value reaper every ${6 - 1.5 * C.memLevel(S, "servant2")}s</div></button>`;
+  else if (!C.unlocked(S, "automation")) h += `<div class="note">Learn "Hollow Servants" in Memories to auto-buy harvesters.</div>`;
+  else h += card({ act:"auto", icon:"spirit", title:"Auto-buy harvesters", desc:`Buys the best-value harvester every ${6 - 1.5 * C.memLevel(S, "servant2")}s`, cost:S.autoOn ? "ON" : "OFF" });
   return h;
 }
-function boonsHtml() {
-  const Wd = C.World;
-  let h = `<h3>Boons</h3><div class="note">Permanent. Bought with Shards, Fragments and Marks found on expeditions and in quests.</div>`;
-  for (const b of Wd.BOONS) {
-    const lv = Wd.boonLevel(S, b.id), c = Wd.boonCost(S, b.id), max = c == null;
-    h += `<button class="item ${max ? "maxed" : ""}" data-act="boon" data-id="${b.id}" ${max || S.world[b.res] < c ? "disabled" : ""}><div class="row"><b>${b.name}</b><span>${max ? "MAX" : c + " " + Wd.RES_LABEL[b.res]}</span></div><div class="row dim small"><span>${b.desc}</span><span>${lv}/${b.costs.length}</span></div></button>`;
+function resStripHtml() {
+  const w = S.world, out = [];
+  if (S.totalEssence) out.push(["essence", S.essence]);
+  if (w.shards || w.fragments || w.marks || Wd.roomUnlocked(S, "board")) { out.push(["shards", w.shards]); out.push(["fragments", w.fragments]); out.push(["marks", w.marks]); }
+  return out.map(([k, v]) => `<span title="${RES_NAME[k]}">${ico(RES_ICON[k])}<span class="sr-only">${RES_NAME[k]}</span><b>${v}</b> ${RES_NAME[k]}</span>`).join("");
+}
+
+// ---- Sanctuary: rooms as alcoves
+const ROOM_ICON = { chamber:"soul", archive:"memory", quarters:"spirit", ritual:"ritual", board:"expedition", map:"region" };
+function returnedCount() { return S.world.expeditions.filter(a => Wd.expeditionLeft(S, a.spirit, Date.now()) <= 0).length; }
+function roomAttention(id) {
+  const now = Date.now();
+  if (!Wd.roomUnlocked(S, id)) return Wd.roomAvailable(S, id) && S.essence >= Wd.ROOM_BY_ID[id].cost ? 1 : 0;
+  switch (id) {
+    case "chamber": return Wd.BOONS.filter(b => { const c = Wd.boonCost(S, b.id); return c != null && S.world[b.res] >= c; }).length;
+    case "archive": return C.MEMORIES.filter(m => C.memAvailable(S, m) && C.memLevel(S, m.id) < m.max && S.essence >= C.memCost(S, m)).length;
+    case "quarters": return Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]).filter(sp => { const p = Wd.questProgress(S, sp.id); return p && p.ready; }).length;
+    case "ritual": return C.RITUALS.filter(r => S.cycle >= r.unlock && C.ritualReady(S, r, now)).length;
+    case "board": return returnedCount();
+    default: return 0;
   }
-  return h;
 }
-function expeditionsHtml() {
-  const Wd = C.World, now = Date.now();
-  let h = `<h3>Expeditions</h3>`;
-  if (!Wd.roomUnlocked(S, "board")) return h + `<div class="note">Restore the Expedition Board to send spirits beyond the Veil.</div>`;
-  const act = S.world.expeditions;
-  for (const a of act) {
-    const e = Wd.EXP_BY_ID[a.id], sp = Wd.SPIRIT_BY_ID[a.spirit], left = Wd.expeditionLeft(S, a.spirit, now);
-    h += left > 0
-      ? `<div class="item"><div class="row"><b>${e.name}</b><span>${C.fmtTime(left)}</span></div><div class="dim small">${sp.name} is away in the ${Wd.REGION_INFO[e.region].name}.</div></div>`
-      : `<button class="item" data-act="claim" data-id="${a.spirit}"><div class="row"><b>${e.name}</b><span>Returned</span></div><div class="dim small">${sp.name} is back. Hear what they found.</div></button>`;
+const attentionTotal = () => Wd.ROOMS.reduce((n, r) => n + roomAttention(r.id), 0);
+function defaultRoom() {
+  for (const id of ["board", "quarters", "chamber", "archive", "ritual"]) if (Wd.roomUnlocked(S, id) && roomAttention(id)) return id;
+  return "chamber";
+}
+function roomNavHtml(cur) {
+  let h = `<nav class="rooms" aria-label="Sanctuary rooms">`;
+  for (const r of Wd.ROOMS) {
+    const rest = Wd.roomUnlocked(S, r.id), av = Wd.roomAvailable(S, r.id), att = roomAttention(r.id);
+    const state = rest ? (P.rooms[r.id] ? "Restored" : "New") : av ? `${r.cost} Essence` : `Cycle ${R[r.cycle]}`;
+    h += `<button type="button" data-act="goroom" data-id="${r.id}" class="${rest || av ? "" : "sealed"}" aria-current="${r.id === cur}">` +
+      `${ico(rest || av ? ROOM_ICON[r.id] : "lock")}<b>${r.name}</b><small>${state}${rest || av ? "" : " · sealed"}</small>` +
+      (att ? `<span class="badge" aria-hidden="true">${att}</span><span class="sr-only">${att} to attend to</span>` : "") + `</button>`;
+  }
+  return h + `</nav>`;
+}
+function resourceCards() {
+  const w = S.world, info = {
+    essence:["Earned by rebirth, quests and expeditions. Buys Memories and restores rooms.", S.essence],
+    shards:["Found on expeditions and quests. Buys Whispered Names.", w.shards],
+    fragments:["Found on expeditions. Buys Vigil Lanterns.", w.fragments],
+    marks:["Rare. Found at the Pale Citadel. Buys the Warden's Seal.", w.marks],
+  };
+  return Object.keys(info).map(k => card({ icon:RES_ICON[k], title:RES_NAME[k], desc:info[k][0], cost:info[k][1], tag:"perm" })).join("");
+}
+function boonCards() {
+  return Wd.BOONS.map(b => {
+    const lv = Wd.boonLevel(S, b.id), c = Wd.boonCost(S, b.id), max = c == null, have = S.world[b.res];
+    return card({ act:"boon", id:b.id, icon:RES_ICON[b.res], title:b.name, tag:"perm", desc:b.desc, cost:max ? "MAX" : c, costNote:max ? "" : Wd.RES_LABEL[b.res], disabled:max || have < c, cls:max ? "maxed" : "",
+      foot:`<span>Level ${lv} of ${b.costs.length}</span>` + (!max && have < c ? `<span class="need">Need ${c - have} more ${Wd.RES_LABEL[b.res]}</span>` : "") });
+  }).join("");
+}
+function chamberRoom() {
+  const p = C.progress(S);
+  return `<p class="note">Where Vael rests between harvests. Restored rooms, spirits and boons survive rebirth.</p>` +
+    card({ icon:"soul", title:`Cycle ${R[S.cycle]}: ${C.CYCLES[S.cycle].name}`, desc:`Lifetime souls ${C.fmt(S.lifetime)} · Rebirths ${S.stats.ascensions}`, foot:`<span>${Math.floor(p * 100)}% of this cycle's goal</span>` }) +
+    `<h3>Resources</h3>` + resourceCards() + `<h3>Boons</h3>` + boonCards();
+}
+function linkRoom(r, tabId, what, count) {
+  return `<p class="note">${r.desc}</p>` + card({ act:"gotab", id:tabId, icon:ROOM_ICON[r.id], title:`Open ${what}`, desc:count ? `${count} ready to attend to.` : "Nothing needs attention right now.", cost:"Open" });
+}
+function spiritCards() {
+  const met = Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]);
+  if (!met.length) return `<div class="note">No spirit has chosen to stay. Not yet.</div>`;
+  const now = Date.now();
+  return met.map(sp => {
+    const p = Wd.questProgress(S, sp.id), away = Wd.expeditionActive(S, sp.id);
+    const left = away ? Wd.expeditionLeft(S, sp.id, now) : 0;
+    const pill = away ? (left > 0 ? `<span class="status-pill away">AWAY · ${C.fmtTime(left)}</span>` : `<span class="status-pill ready">RETURNED</span>`) : `<span class="status-pill">AT THE SANCTUARY</span>`;
+    let body = `<div class="card spirit-card"><div class="card-head"><span class="portrait">${ico("spirit")}</span><span class="card-title"><span class="card-name">${sp.name}</span><span class="card-desc">${sp.title}${sp.explorer ? " · explorer" : ""}</span>${pill}</span></div>`;
+    if (!p) body += `<span class="card-foot"><span>${sp.explorer ? "Willing to travel beyond the Veil." : "Their story is told, for now."}</span></span></div>`;
+    else {
+      const t = p.quest.req.t;
+      const lbl = { caught:"spirits caught", lifetime:"lifetime souls", cycle:"cycle reached", rooms:"rooms restored" }[t];
+      const have = t === "cycle" ? R[Math.min(p.have, 5)] : (p.need >= 1000 ? C.fmt(p.have) : Math.min(p.have, p.need));
+      const need = t === "cycle" ? R[p.need] : (p.need >= 1000 ? C.fmt(p.need) : p.need);
+      const ratio = Math.max(0, Math.min(1, t === "cycle" ? p.have / p.need : p.have / p.need));
+      body += `<span class="card-foot"><span><b>${p.quest.title}</b> · ${lbl}: ${have} / ${need}</span></span>` +
+        `<div class="bar thin" role="progressbar" aria-label="${p.quest.title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(ratio * 100)}"><i style="width:${(ratio * 100).toFixed(0)}%"></i></div>` +
+        `<p class="note" style="font-style:italic;padding-bottom:4px">${p.quest.intro}</p></div>` +
+        card({ act:"quest", id:sp.id, icon:"spirit", title:p.ready ? `Speak with ${sp.name}` : "Not yet", desc:p.ready ? p.quest.title : "Keep going. Their story waits.", disabled:!p.ready });
+      return body;
+    }
+    return body;
+  }).join("");
+}
+function riskHtml(r) { const pc = Math.round(r * 100), k = r <= 0.15 ? "low" : r <= 0.3 ? "mid" : "high"; return `<span class="risk ${k}">${k === "low" ? "Low" : k === "mid" ? "Medium" : "High"} risk (${pc}%)</span>`; }
+function rewardHtml(rw) { return Object.entries(rw).map(([k, v]) => `<span>${ico(RES_ICON[k])}${v} ${RES_NAME[k]}</span>`).join(""); }
+const clock = t => new Date(t).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+function expeditionCards() {
+  const now = Date.now();
+  let h = `<div class="intro"><b>How expeditions work.</b> Time keeps passing while the game is closed. A spirit is never lost: a failed trip returns with a quarter of the reward.</div>`;
+  for (const a of S.world.expeditions) {
+    const e = Wd.EXP_BY_ID[a.id], sp = Wd.SPIRIT_BY_ID[a.spirit], left = Wd.expeditionLeft(S, a.spirit, now), total = e.mins * 60000, start = a.end - total;
+    const ratio = Math.max(0, Math.min(1, (now - start) / total));
+    const meta = `<div class="exp-meta">${riskHtml(e.risk)}${rewardHtml(e.reward)}</div>`;
+    if (left > 0) h += `<div class="card exp-card"><div class="card-head"><span class="card-icon">${ico("expedition")}</span><span class="card-title"><span class="card-name">${e.name}</span><span class="card-desc">${sp.name} is away in the ${Wd.REGION_INFO[e.region].name}.</span><span class="status-pill away">AWAY</span></span></div>` +
+      `<div class="exp-times"><span>Departed ${clock(start)}</span><span>${C.fmtTime(left)} remaining</span></div>` +
+      `<div class="bar thin" role="progressbar" aria-label="${e.name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(ratio * 100)}"><i style="width:${(ratio * 100).toFixed(0)}%"></i></div>${meta}</div>`;
+    else h += card({ act:"claim", id:a.spirit, icon:"expedition", title:e.name, desc:`${sp.name} is back. Hear what they found.`, cost:"Returned", costNote:"collect", foot:`<span class="status-pill ready">RETURNED</span>` });
   }
   const idle = Wd.idleExplorers(S);
   if (!idle.some(x => x.id === pickSpirit)) pickSpirit = idle.length ? idle[0].id : null;
   const who = idle.find(x => x.id === pickSpirit) || idle[0];
-  if (idle.length > 1) h += `<div class="qty">${idle.map(x => `<button data-act="pick" data-id="${x.id}" class="${x.id === pickSpirit ? "on" : ""}">${x.name}</button>`).join("")}</div>`;
-  const list = Wd.availableExpeditions(S);
-  if (!idle.length) h += `<div class="note">${act.length ? "All explorers are away." : "No explorer has joined the Sanctuary yet."}</div>`;
-  else for (const e of list) {
-    const rew = Object.entries(e.reward).map(([k, v]) => v + " " + ({ essence:"Essence", shards:"Shards", fragments:"Fragments", marks:"Marks" })[k]).join(", ");
-    h += `<button class="item" data-act="send" data-id="${e.id}"><div class="row"><b>${e.name}</b><span>${e.mins}m</span></div><div class="dim small">${Wd.REGION_INFO[e.region].name} · risk ${Math.round(e.risk * 100)}% · ${rew}</div><div class="dim small">Send ${who.name}</div></button>`;
-  }
-  const locked = Wd.REGIONS.filter(r => !S.world.regions[r]);
-  if (locked.length) h += `<div class="note">${locked.length} region${locked.length > 1 ? "s" : ""} still lie beyond reach.</div>`;
-  h += `<div class="note">Resources: Shards ${S.world.shards} · Fragments ${S.world.fragments} · Marks ${S.world.marks}</div>`;
-  return h;
-}
-function sanctuaryHtml() {
-  const Wd = C.World;
-  let h = `<div class="note">Restored rooms and bonds survive rebirth. Essence: <b style="color:var(--glow)">${S.essence}</b></div><h3>Rooms</h3>`;
-  for (const r of Wd.ROOMS) {
-    if (Wd.roomUnlocked(S, r.id)) h += `<div class="item maxed"><div class="row"><b>${r.name}</b><span>Restored</span></div><div class="dim small">${r.desc}</div></div>`;
-    else if (!Wd.roomAvailable(S, r.id)) h += `<div class="item dim small" style="padding:6px 4px"><b>${r.name}</b> · unlocks in Cycle ${R[r.cycle]}</div>`;
-    else h += `<button class="item" data-act="room" data-id="${r.id}" ${S.essence < r.cost ? "disabled" : ""}><div class="row"><b>${r.name}</b><span>${r.cost} Ess</span></div><div class="dim small">${r.desc}</div></button>`;
-  }
-  h += `<h3>Spirits</h3>`;
-  const met = Wd.SPIRITS.filter(sp => S.world.spirits[sp.id]);
-  if (!met.length) h += `<div class="note">No spirit has chosen to stay. Not yet.</div>`;
-  for (const sp of met) {
-    const p = Wd.questProgress(S, sp.id);
-    h += `<div class="item"><div class="row"><b>${sp.name}</b><span class="dim small">${sp.title}</span></div>`;
-    if (!p) h += `<div class="dim small">${sp.explorer ? "Willing to travel beyond the Veil." : "Their story is told, for now."}</div></div>`;
-    else {
-      const need = p.need >= 1000 ? C.fmt(p.need) : p.need, have = p.need >= 1000 ? C.fmt(p.have) : Math.min(p.have, p.need);
-      const lbl = { caught:"spirits caught", lifetime:"lifetime souls", cycle:"cycle reached", rooms:"rooms restored" }[p.quest.req.t];
-      h += `<div class="dim small"><b>${p.quest.title}</b> · ${lbl}: ${p.quest.req.t === "cycle" ? R[Math.min(p.have, 5)] + " / " + R[p.need] : have + " / " + need}</div>` +
-        `<div class="dim small" style="font-style:italic">${p.quest.intro}</div>` +
-        `<button class="item" data-act="quest" data-id="${sp.id}" ${p.ready ? "" : "disabled"}>${p.ready ? "Speak with " + sp.name : "Not yet"}</button>`;
-      h += `</div>`;
+  if (idle.length > 1) h += `<div class="qty" role="group" aria-label="Choose who to send">${idle.map(x => `<button type="button" data-act="pick" data-id="${x.id}" aria-pressed="${x.id === pickSpirit}">${x.name}</button>`).join("")}</div>`;
+  if (!idle.length) h += `<div class="note">${S.world.expeditions.length ? "All explorers are away." : "No explorer has joined the Sanctuary yet."}</div>`;
+  else {
+    h += `<h3>Available journeys</h3>`;
+    for (const e of Wd.availableExpeditions(S)) {
+      h += `<button class="card exp-card" data-act="send" data-id="${e.id}"><span class="card-head"><span class="card-icon">${ico("expedition")}</span><span class="card-title"><span class="card-name">${e.name}</span><span class="card-desc">${Wd.REGION_INFO[e.region].name} · ${e.mins} minutes</span></span><span class="card-cost">Send<small>${who.name}</small></span></span><span class="exp-meta">${riskHtml(e.risk)}${rewardHtml(e.reward)}</span></button>`;
     }
   }
-  return h + expeditionsHtml() + boonsHtml();
+  return h;
+}
+const REGION_LOCK = { cemetery:"Opens in Cycle I", cathedral:"Opens in Cycle III", ashen:"Opens in Cycle IV", hollow:"Opens in Cycle V", citadel:"Opens after you choose an ending" };
+function regionCards() {
+  return `<div class="regions">` + Wd.REGIONS.map(id => {
+    const info = Wd.REGION_INFO[id], open = !!S.world.regions[id];
+    const exps = Wd.EXPEDITIONS.filter(e => e.region === id), done = exps.reduce((n, e) => n + (S.world.explored[e.id] ? 1 : 0), 0);
+    return `<div class="region ${open ? "open" : "closed"}" data-r="${id}"><div class="vista">${ico(open ? "region" : "lock")}</div><div class="rbody">` +
+      `<div class="card-name">${info.name}${open ? "" : ` <span class="tag run">${ico("lock")}SEALED</span>`}</div>` +
+      (open ? `<div class="card-desc">${info.text}</div><div class="card-foot"><span>Journeys discovered: ${done} of ${exps.length}</span></div>` : `<div class="card-desc">${REGION_LOCK[id]}.</div>`) + `</div></div>`;
+  }).join("") + `</div>`;
+}
+function sanctuaryHtml() {
+  if (!roomSel || !Wd.ROOM_BY_ID[roomSel]) roomSel = defaultRoom();
+  const r = Wd.ROOM_BY_ID[roomSel];
+  let h = roomNavHtml(roomSel) + `<div class="room-view"><h3 class="room-title" style="text-transform:none;letter-spacing:.01em">${r.name}</h3>`;
+  if (!Wd.roomUnlocked(S, r.id)) {
+    if (!Wd.roomAvailable(S, r.id)) return h + `<div class="sealed-msg">${ST.SEALED(r.cycle)}</div></div>`;
+    return h + `<p class="note">${r.desc}</p>` + card({ act:"room", id:r.id, icon:ROOM_ICON[r.id], title:`Restore the ${r.name}`, tag:"perm", desc:"Once restored, it stays restored through every rebirth.", cost:r.cost, costNote:"Essence", disabled:S.essence < r.cost,
+      foot:S.essence < r.cost ? `<span class="need">Need ${r.cost - S.essence} more Essence</span>` : `<span class="gain">You can afford this</span>` }) + `</div>`;
+  }
+  switch (r.id) {
+    case "chamber": h += chamberRoom(); break;
+    case "archive": h += linkRoom(r, "memories", "Memories", roomAttention("archive")); break;
+    case "quarters": h += `<p class="note">${r.desc}</p>` + spiritCards(); break;
+    case "ritual": h += linkRoom(r, "rituals", "Rituals", roomAttention("ritual")); break;
+    case "board": h += `<p class="note">${r.desc}</p>` + expeditionCards(); break;
+    case "map": h += `<p class="note">${r.desc}</p>` + regionCards(); break;
+  }
+  return h + `</div>`;
+}
+function cycleCards() {
+  let h = `<div class="cyc-grid">`;
+  for (let n = 1; n <= C.FINAL_CYCLE; n++) {
+    const c = C.CYCLES[n], cc = ST.CYCLE_CARDS[n], past = n < S.cycle, now = n === S.cycle, fut = n > S.cycle;
+    h += `<div class="cyc ${now ? "now" : ""} ${fut ? "future" : ""}"><div class="row"><b>Cycle ${R[n]}: ${c.name}</b><span class="goal">${fut ? "Not yet reached" : past ? "Completed" : "Current"}</span></div>` +
+      `<p><b>Goal:</b> ${cc.goal}, ${C.fmt(c.goal)} souls.</p><p><b>Unlocks:</b> ${cc.unlocks}</p>` + (fut ? "" : `<p><i>${cc.beat}</i></p>`) + `</div>`;
+  }
+  return h + `</div>`;
 }
 function chronicleHtml() {
-  const entry = (t, x, glow) => `<div class="entry"${glow ? ' style="border-color:var(--glow)"' : ""}><b>${t}</b>${x}</div>`;
+  const entry = (t, x, glow) => `<div class="entry${glow ? " glow" : ""}"><b>${t}</b>${x}</div>`;
   let story = "";
   for (let n = 1; n <= 5; n++) {
     if (!S.seen["c" + n]) continue;
     const ch = ST.CHAPTERS[n];
     story += entry(`Cycle ${R[n]}: ${ch.title}`, ch.text);
-    ST.FRAGMENTS[n].forEach((t, i) => { if (S.seen[`f${n}_${i}`]) story += `<div class="entry" style="font-style:italic;border-color:var(--glow)">${t}</div>`; });
+    ST.FRAGMENTS[n].forEach((t, i) => { if (S.seen[`f${n}_${i}`]) story += `<div class="entry glow" style="font-style:italic">${t}</div>`; });
   }
   let end = "";
   for (const id of C.ENDINGS) if (S.endings[id]) end += entry(`Ending: ${ST.ENDINGS[id].title}`, ST.ENDINGS[id].text);
   const groups = [["Spirits", /^(met|quest)_/], ["Sanctuary and Regions", /^(room|region)_/], ["Expedition Discoveries", /^exp_/]];
-  const rec = S.world.chronicle.filter(e => C.World.CHRONICLE_TEXT[e.id]);
-  let h = "";
+  const rec = S.world.chronicle.filter(e => Wd.CHRONICLE_TEXT[e.id]);
+  let h = `<h3>The Descent</h3>` + cycleCards();
   const sec = (title, body) => { if (body) h += `<h3>${title}</h3>${body}`; };
   sec("The Story", story);
-  for (const [title, re] of groups) sec(title, rec.filter(e => re.test(e.id)).map(e => entry(C.World.CHRONICLE_TEXT[e.id].title, C.World.CHRONICLE_TEXT[e.id].text, true)).join(""));
+  for (const [title, re] of groups) sec(title, rec.filter(e => re.test(e.id)).map(e => entry(Wd.CHRONICLE_TEXT[e.id].title, Wd.CHRONICLE_TEXT[e.id].text, true)).join(""));
   sec("Endings", end);
-  if (!h) return `<div class="note">Your story has not begun.</div>`;
   return `<div class="note">${rec.length} discoveries recorded · ${Object.keys(S.endings).length}/3 endings</div>` + h;
 }
 function trophiesHtml() {
   const n = C.achCount(S);
   let h = `<div class="note">${n}/${C.ACH.length} trophies · +${n * 2}% to everything</div><div class="trophies">`;
-  for (const a of C.ACH) h += `<div class="trophy ${S.achievements[a.id] ? "got" : ""}"><b>${S.achievements[a.id] ? a.name : "???"}</b>${a.desc}</div>`;
+  for (const a of C.ACH) h += `<div class="trophy ${S.achievements[a.id] ? "got" : ""}"><b>${S.achievements[a.id] ? ico("check") + " " + a.name : ico("lock") + " Hidden"}</b>${a.desc}</div>`;
   return h + `</div>`;
 }
 function menuHtml() {
   const t = C.fmtTime(S.stats.play);
   let h = `<div class="note">Playtime ${t} · Lifetime souls ${C.fmt(S.lifetime)} · Rebirths ${S.stats.ascensions} · Spirits caught ${S.stats.spirits}${S.ngPlus ? " · New Game+ " + S.ngPlus : ""}<br>Endings: ${C.endingsSeen(S)}/3</div>`;
-  h += `<button class="item" data-act="save">Save now (autosaves every 15s)</button>`;
-  h += `<button class="item" data-act="export">Export save to clipboard</button>`;
-  h += `<button class="item" data-act="import">Import save</button>`;
-  h += `<button class="item" data-act="skip">Skip story pop-ups: ${S.skipStory ? "ON" : "OFF"}</button>`;
-  if (C.endingsSeen(S) > 0) h += `<button class="item" data-act="ngplus">Begin New Game+</button>`;
-  h += `<button class="item" data-act="reset" style="border-color:var(--bad)">Delete all progress</button>`;
+  h += card({ act:"save", icon:"check", title:"Save now", desc:"The game also saves every 15 seconds." });
+  h += card({ act:"export", icon:"fragment", title:"Export save to clipboard" });
+  h += card({ act:"import", icon:"fragment", title:"Import save" });
+  h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
+  h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
+  if (C.endingsSeen(S) > 0) h += card({ act:"ngplus", icon:"ending", title:"Begin New Game+" });
+  h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;
 }
 const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, trophies:trophiesHtml, menu:menuHtml };
 
 function renderTabs() {
-  const html = TABS.map(t => `<button data-tab="${t.id}" class="${t.id === tab ? "on" : ""} ${t.open() ? "" : "lock"}">${t.label}</button>`).join("");
-  if ($("tabs").dataset.h !== html) { $("tabs").innerHTML = html; $("tabs").dataset.h = html; }
+  const att = attentionTotal();
+  const html = TABS.map(t => {
+    const open = t.open(), on = t.id === tab;
+    return `<button type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-selected="${on}" aria-controls="tabBody" tabindex="${on ? 0 : -1}" class="${open ? "" : "lock"}">${ico(open ? t.icon : "lock")}${t.label}` +
+      (open ? "" : `<span class="sr-only"> (locked)</span>`) + (t.id === "sanctuary" && att ? `<span class="dot" aria-hidden="true"></span><span class="sr-only"> (${att} to attend to)</span>` : "") + `</button>`;
+  }).join("");
+  const box = $("tabs");
+  if (box.dataset.h !== html) {
+    const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.tab : null;
+    box.innerHTML = html; box.dataset.h = html;
+    if (focused) { const el = box.querySelector(`[data-tab="${focused}"]`); if (el) el.focus(); }
+  }
+  $("tabBody").setAttribute("aria-labelledby", "tab-" + tab);
 }
 function renderTab(force) {
   renderTabs();
@@ -1373,31 +1802,54 @@ function renderTab(force) {
   const html = t.open() ? BUILDERS[tab]() : `<div class="note">${t.hint}</div>`;
   if (!force && html === lastHtml && tab === lastTab) return;
   const body = $("tabBody"), top = body.scrollTop;
+  const had = document.activeElement && body.contains(document.activeElement) ? { a:document.activeElement.dataset.act, i:document.activeElement.dataset.id, q:document.activeElement.dataset.q } : null;
   body.innerHTML = html; lastHtml = html; lastTab = tab;
   body.scrollTop = top;
+  if (had && had.a) { const el = Array.from(body.querySelectorAll("[data-act]")).find(x => x.dataset.act === had.a && x.dataset.id === had.i && x.dataset.q === had.q); if (el && !el.disabled) el.focus({ preventScroll:true }); }
 }
 
 // ------------------------------------------------------------ top panel
 const BUFF_NAMES = { bloodtide:"Bloodtide", reaping:"Reaping Hour", spirit_sps:"Spirit's Frenzy", spirit_click:"Whispers" };
+function nextTargetHtml(rate) {
+  let best = null;
+  const consider = (name, cost) => { if (cost > S.souls && (!best || cost < best.cost)) best = { name, cost }; };
+  for (const g of C.GENS) if (C.genVisible(S, g)) consider(g.name, C.genCost(S, g));
+  for (const r of C.RELICS) if (C.relicVisible(S, r)) consider(r.name, r.cost);
+  if (!best) return "";
+  const eta = rate > 0 ? ` · about ${C.fmtTime((best.cost - S.souls) / rate)}` : "";
+  return `Next: <b>${best.name}</b>. ${needMore(best.cost)}${eta}`;
+}
+function setHtml(id, html, cache) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
+const topCache = {};
 function renderTop() {
   const now = Date.now(), rate = C.sps(S, now);
   $("souls").textContent = C.fmt(S.souls);
-  $("rate").textContent = C.fmt(rate) + " souls/sec" + (S.totalEssence ? ` · ${S.essence} Essence` : "");
-  $("reap").textContent = `Reap  +${C.fmt(C.clickPower(S, now))}`;
+  $("rate").textContent = "+" + C.fmt(rate) + " souls/sec";
+  setHtml("resStrip", resStripHtml(), topCache);
+  $("reapGain").textContent = "+" + C.fmt(C.clickPower(S, now));
   $("cycleName").textContent = `CYCLE ${R[S.cycle]} · ${C.CYCLES[S.cycle].name.toUpperCase()}` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
-  const p = C.progress(S);
+  const p = C.progress(S), pct = Math.floor(p * 100);
   $("debtFill").style.width = (p * 100).toFixed(1) + "%";
-  $("debtText").textContent = (S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt") + `: ${C.fmt(S.run)} / ${C.fmt(C.goal(S))}`;
+  $("debtLabel").textContent = S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt";
+  $("debtPct").textContent = pct + "%";
+  $("debtText").textContent = `${C.fmt(S.run)} of ${C.fmt(C.goal(S))} souls`;
+  const bar = $("debtBar");
+  bar.setAttribute("aria-valuenow", pct);
+  bar.setAttribute("aria-valuetext", `${pct}%: ${exact(S.run)} of ${exact(C.goal(S))} souls`);
+  bar.title = `${exact(S.run)} / ${exact(C.goal(S))} souls. The bar is logarithmic, so early souls move it further.`;
+  setHtml("nextTarget", nextTargetHtml(rate), topCache);
   const a = $("ascend");
   if (S.cycle < C.FINAL_CYCLE) {
     const ok = C.canAscend(S);
     a.disabled = !ok;
-    a.textContent = ok ? `Be reborn  (+${C.essenceGain(S)} Essence)` : `Reborn at ${C.fmt(C.goal(S))} souls`;
+    a.textContent = ok ? `Be reborn (+${C.essenceGain(S)} Essence)` : `Rebirth opens at ${C.fmt(C.goal(S))} souls`;
     a.onclick = ascend;
+    $("ascendPreview").textContent = ok ? "You will gain Essence. Your Memories and Essence remain." : "Rebirth keeps your Memories and Essence.";
   } else {
     a.disabled = !S.finale.ready;
     a.textContent = S.finale.ready ? (S.finale.chosen ? "Return to the Veil" : "Face the Veil") : `The Veil opens at ${C.fmt(C.goal(S))} souls`;
     a.onclick = showFinale;
+    $("ascendPreview").textContent = S.finale.ready ? "Three paths remain. You will be asked to confirm." : "";
   }
   const bs = S.buffs.filter(b => b.until > now).map(b => `${BUFF_NAMES[b.id] || b.id} x${b.mult} (${Math.ceil((b.until - now) / 1000)}s)`);
   $("buffs").textContent = bs.join("  ·  ");
@@ -1405,6 +1857,21 @@ function renderTop() {
   if (S.spirit) { sp.hidden = false; sp.style.left = S.spirit.x + "%"; sp.style.top = S.spirit.y + "%"; } else sp.hidden = true;
   document.documentElement.style.setProperty("--accent", PAL[S.cycle].accent);
   document.documentElement.style.setProperty("--glow", PAL[S.cycle].glow);
+}
+
+// ------------------------------------------------------------ milestone announcements (few, polite)
+let watch = { cycle:0, bucket:0, canAsc:false, returned:0 };
+function resetWatch() { const p = C.progress(S) * 100; watch = { cycle:S.cycle, bucket:p >= 90 ? 90 : p >= 50 ? 50 : p >= 25 ? 25 : 0, canAsc:C.canAscend(S), returned:returnedCount() }; }
+function watchTick() {
+  if (watch.cycle !== S.cycle) { resetWatch(); return; }
+  const p = C.progress(S) * 100, b = p >= 90 ? 90 : p >= 50 ? 50 : p >= 25 ? 25 : 0;
+  if (b > watch.bucket) { watch.bucket = b; const m = `The harvest is ${b}% complete.`; log(m); announce(m); }
+  const ca = C.canAscend(S);
+  if (ca && !watch.canAsc) { log("Rebirth is available.", "story"); announce("Rebirth is available."); }
+  watch.canAsc = ca;
+  const rc = returnedCount();
+  if (rc > watch.returned) { const m = "An expedition has returned. Visit the Expedition Board."; toast(m); log(m, "story"); announce(m); }
+  watch.returned = rc;
 }
 
 // ------------------------------------------------------------ canvas
@@ -1426,10 +1893,10 @@ const hollows = [{ x:20, d:1, s:.12 }, { x:130, d:-1, s:.09 }, { x:165, d:1, s:.
 const crack = Array.from({ length:30 }, (_, i) => ({ y:i * 3, dx:Math.round(Math.random() * 4 - 2) }));
 const parts = []; let swing = 0;
 
-function sparkBurst(n) { for (let i = 0; i < n; i++) parts.push({ x:VX - 20 + Math.random() * 40, y:GROUND - Math.random() * 10, life:1, v:.3 + Math.random() * .5 }); }
+function sparkBurst(n) { if (lowMotion()) return; for (let i = 0; i < n; i++) parts.push({ x:VX - 20 + Math.random() * 40, y:GROUND - Math.random() * 10, life:1, v:.3 + Math.random() * .5 }); }
 function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 
-function draw(ts) {
+function draw(ts, still) {
   const pal = PAL[S.cycle], now = Date.now();
   const gradient = ctx.createLinearGradient(0, 0, 0, H);
   gradient.addColorStop(0, pal.sky[0]); gradient.addColorStop(.58, pal.sky[1]); gradient.addColorStop(1, pal.sky[2]);
@@ -1489,7 +1956,7 @@ function draw(ts) {
 
   // The Hollow silhouettes begin to stir in later cycles.
   if (S.cycle >= 3) hollows.slice(0, S.cycle - 2).forEach((h, i) => {
-    h.x += h.d * h.s; if (h.x < 4 || h.x > 150) h.d *= -1;
+    if (!still) { h.x += h.d * h.s; if (h.x < 4 || h.x > 150) h.d *= -1; }
     const y = GROUND - 8 + Math.sin(ts / 500 + i) * 1.2;
     ctx.fillStyle = "rgba(5,4,9,.9)"; ctx.beginPath(); ctx.ellipse(h.x + 4, y - 2, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "rgba(216,170,210,.8)"; ctx.shadowColor = pal.glow; ctx.shadowBlur = 5;
@@ -1523,7 +1990,8 @@ function draw(ts) {
   if (swing > 0) { swing--; ctx.globalAlpha = .65; ctx.strokeStyle = pal.glow; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(VX + 7, vy - 23, 15, -.8, .7); ctx.stroke(); ctx.globalAlpha = 1; }
 
   // Souls drift from the graves toward the Warden.
-  if (parts.length < 120 && Math.random() < Math.min(1, Math.log10(C.sps(S, now) + 1) * .1)) {
+  if (still) parts.length = 0;
+  if (!still && parts.length < 120 && Math.random() < Math.min(1, Math.log10(C.sps(S, now) + 1) * .1)) {
     const st = STONES[Math.floor(Math.random() * nStones)];
     parts.push({ x:st.x + 2, y:GROUND - st.h, life:1, v:.25 + Math.random() * .4 });
   }
@@ -1555,18 +2023,29 @@ wire($("tabs"), "[data-tab]", b => {
   const t = TABS.find(x => x.id === b.dataset.tab);
   tab = t.id; if (!t.open()) toast(t.hint); renderTab(true); renderTabs();
 });
+// Arrow-key navigation for the tab list (roving tabindex).
+$("tabs").addEventListener("keydown", e => {
+  const keys = { ArrowRight:1, ArrowLeft:-1, Home:"first", End:"last" };
+  if (!(e.key in keys)) return;
+  const ids = TABS.map(t => t.id), i = ids.indexOf(tab);
+  let n = keys[e.key] === "first" ? 0 : keys[e.key] === "last" ? ids.length - 1 : (i + keys[e.key] + ids.length) % ids.length;
+  e.preventDefault(); tab = ids[n]; renderTab(true); renderTabs();
+  const el = $("tabs").querySelector(`[data-tab="${tab}"]`); if (el) el.focus();
+});
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); swing = 5; sparkBurst(5); }
-$("spirit").addEventListener("pointerdown", e => {
-  e.preventDefault();
+function reap() { C.reap(S, Date.now()); swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+$("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
+$("spirit").addEventListener("click", e => { if (e.detail === 0) catchSpirit(); });
+function catchSpirit() {
   const r = C.catchSpirit(S, Date.now());
   if (!r) return;
   toast(r.kind === "souls" ? `The spirit gifts you ${C.fmt(r.amount)} souls.` : r.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s.");
   sparkBurst(20);
-});
+}
+// Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !(e.target && /input|textarea/i.test(e.target.tagName))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
 
 // ------------------------------------------------------------ main loops
@@ -1575,21 +2054,28 @@ setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
-  drain(); renderTop();
+  drain(); watchTick(); renderTop();
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
 window.addEventListener("beforeunload", save);
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
-(function frame(ts) { draw(ts); requestAnimationFrame(frame); })(0);
+let lastStill = 0;
+(function frame(ts) {
+  if (lowMotion()) { if (ts - lastStill > 500) { lastStill = ts; draw(0, true); } }
+  else draw(ts, false);
+  requestAnimationFrame(frame);
+})(0);
 
 function announceOffline(off) {
   if (off && off.gained > 0) log(`You were gone ${C.fmtTime(off.away)}. Your servants gathered ${C.fmt(off.gained)} souls.`);
 }
 
 // ------------------------------------------------------------ boot
+resetWatch();
 renderTop(); renderTab(true);
 if (S._offline) announceOffline(S._offline);
+if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 
 })();

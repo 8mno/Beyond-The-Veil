@@ -336,7 +336,7 @@ function reapersHtml() {
     const each = g.sps * C.genMult(S, g) * C.globalMult(S);
     const nm = C.MILESTONES.find(m => m > n);
     const d = rateDelta(g, k);
-    h += card({ act:"gen", id:g.id, icon:"spirit", title:`${g.name} <span class="dim small">owned ${n}</span>`, desc:g.desc,
+    h += card({ act:"gen", id:g.id, icon:"h-" + g.id, title:`${g.name} <span class="dim small">owned ${n}</span>`, desc:g.desc,
       cost:C.fmt(price), costNote:qty === "max" ? (b.k ? `buy ${b.k}` : "buy 1") : `buy ${qty}`, disabled:!afford,
       foot:`<span class="gain">+${C.fmt(d)} souls/sec</span><span>${C.fmt(each)}/s each${nm ? ` · x2 at ${nm}` : ""}</span>` +
         (afford ? "" : `<span class="need">${needMore(price)}</span>`) });
@@ -774,9 +774,13 @@ function draw(ts, still) {
 
   // Vael: a hooded silhouette, cloak and crescent scythe.
   const bob = Math.sin(ts / 650) * 1.1, vy = GROUND + bob;
+  const aura = ctx.createRadialGradient(VX, GROUND - 18, 2, VX, GROUND - 18, 34);
+  aura.addColorStop(0, "rgba(216,201,238,.22)"); aura.addColorStop(1, "rgba(216,201,238,0)");
+  ctx.fillStyle = aura; ctx.fillRect(VX - 36, GROUND - 54, 72, 60);
+  ctx.save(); ctx.translate(VX, GROUND); ctx.scale(1.6, 1.6); ctx.translate(-VX, -GROUND);
   ctx.fillStyle = "rgba(4,3,8,.5)"; ctx.beginPath(); ctx.ellipse(VX, GROUND + 1, 13, 2.3, 0, 0, Math.PI * 2); ctx.fill();
   const cloak = ctx.createLinearGradient(VX - 10, 0, VX + 10, 0);
-  cloak.addColorStop(0, "#17111f"); cloak.addColorStop(.55, "#30243c"); cloak.addColorStop(1, "#100d17");
+  cloak.addColorStop(0, "#2a2038"); cloak.addColorStop(.55, "#4a3a60"); cloak.addColorStop(1, "#231a30");
   ctx.fillStyle = cloak; ctx.beginPath(); ctx.moveTo(VX - 4, vy - 18); ctx.quadraticCurveTo(VX - 8, vy - 13, VX - 10, vy); ctx.lineTo(VX + 9, vy); ctx.quadraticCurveTo(VX + 7, vy - 12, VX + 4, vy - 18); ctx.closePath(); ctx.fill();
   ctx.fillStyle = "#21182c"; ctx.beginPath(); ctx.ellipse(VX, vy - 20, 5.3, 6.3, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#0a0810"; ctx.beginPath(); ctx.moveTo(VX - 6, vy - 20); ctx.quadraticCurveTo(VX, vy - 31, VX + 7, vy - 19); ctx.lineTo(VX + 4, vy - 17); ctx.lineTo(VX - 4, vy - 17); ctx.closePath(); ctx.fill();
@@ -785,6 +789,7 @@ function draw(ts, still) {
   ctx.strokeStyle = "#b9a7cb"; ctx.lineWidth = 1.15; ctx.beginPath(); ctx.moveTo(VX + 7, vy - 1); ctx.lineTo(VX + 8, vy - 29); ctx.stroke();
   ctx.strokeStyle = "#e1d5e9"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(VX + 8, vy - 29); ctx.quadraticCurveTo(VX + 18, vy - 33, VX + 15, vy - 24); ctx.stroke();
   if (swing > 0) { swing--; ctx.globalAlpha = .65; ctx.strokeStyle = pal.glow; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(VX + 7, vy - 23, 15, -.8, .7); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.restore();
 
   // Souls drift from the graves toward the Warden.
   if (still) parts.length = 0;

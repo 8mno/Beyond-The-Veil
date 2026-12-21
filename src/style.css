@@ -286,3 +286,4 @@ html.low-motion #spirit { animation:none; }
 @media (prefers-reduced-motion:reduce) {
   *,*:before,*:after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+.card-icon .icon { width:26px; height:26px; stroke-width:2.6; }

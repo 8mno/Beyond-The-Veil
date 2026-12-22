@@ -110,6 +110,7 @@ function createServer(opts) {
         p.reapTokens -= k; for (let i = 0; i < k; i++) C.reap(S, now); return { ok:true, extra:{ reaped:k } };
       }
       case "catch": { const r = C.catchSpirit(S, now); return r ? { ok:true, extra:{ caught:r } } : { ok:false, error:"no_spirit" }; }
+      case "strike": { const r = C.strikeHollow(S, now); return r ? { ok:true, extra:{ strike:r } } : { ok:false, error:"no_hollow" }; }
       case "gen": {
         const id = idStr(body.id), q = body.q === "max" ? "max" : num(body.q, 1, 100);
         if (!id || !C.GEN_BY_ID[id] || q == null) return { ok:false, error:"bad_request" };

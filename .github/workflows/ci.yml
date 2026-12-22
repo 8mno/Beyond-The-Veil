@@ -24,3 +24,4 @@ jobs:
       - run: node test_edicts.js
       - run: node test_vows.js
       - run: node test_server_lock.js
+      - run: node test_momentum.js

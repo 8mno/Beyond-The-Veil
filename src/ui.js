@@ -96,7 +96,7 @@ function announce(msg) { const el = $("sr-status"); el.textContent = ""; setTime
 // ------------------------------------------------------------ online mode (server-authoritative, Phase 3B)
 // Online, the browser holds a view of the server's state. Actions go to the server; the server's answer replaces S.
 // The local engine keeps ticking only so numbers move smoothly between syncs.
-let inflight = 0, pendingReaps = 0, reapsDuringFlight = 0, srvSpirit = null, netDown = false;
+let inflight = 0, pendingReaps = 0, reapsDuringFlight = 0, srvSpirit = null, srvHollow = null, netDown = false;
 async function api(method, path, body) {
   const res = await fetch(serverUrl() + path, { method, headers:Object.assign({ "Content-Type":"application/json" }, P.token ? { Authorization:"Bearer " + P.token } : {}), body:body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await res.json(); } catch (e) { /* non-json */ }
@@ -106,7 +106,7 @@ function adopt(r) {
   if (!r.body || !r.body.state) return false;
   let st; try { st = C.deserialize(r.body.state); } catch (e) { return false; }
   for (let i = 0; i < reapsDuringFlight; i++) C.reap(st, Date.now());   // keep taps made while the request was in flight
-  reapsDuringFlight = 0; S = st; srvSpirit = S.spirit; lastHtml = "";
+  reapsDuringFlight = 0; S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
   (r.body.events || []).forEach(handle);
   return true;
 }
@@ -127,7 +127,7 @@ async function sendAction(body, onOk) {
   if (r.code === 401) return netError(r);
   if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
   adopt(r);
-  if (r.body.ok === false && r.body.error && body.a !== "reap") toast(ERR_TEXT[r.body.error] || "The server refused that.");
+  if (r.body.ok === false && r.body.error && body.a !== "reap" && body.a !== "strike") toast(ERR_TEXT[r.body.error] || "The server refused that.");
   if (r.body.ok && onOk) onOk(r.body);
   renderTab(true); renderTop();
 }
@@ -408,7 +408,9 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "vow") {
+  if (e.type === "repelled") {
+    toast(`Hollow struck down (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "vow") {
     const v = C.VOW_BY_ID[e.id];
     toast(`Vow kept: ${v.text} (+${C.fmt(e.souls)} souls)`);
   } else if (e.type === "vowall") {
@@ -862,7 +864,17 @@ function renderTop() {
   $("souls").textContent = C.fmt(S.souls);
   $("rate").textContent = "+" + C.fmt(rate) + " souls/sec";
   setHtml("resStrip", resStripHtml(), topCache);
-  $("reapGain").textContent = "+" + C.fmt(C.clickPower(S, now));
+  const combo = C.comboAt(S, now), mult = C.comboMult(combo);
+  $("reapGain").textContent = "+" + C.fmt(C.clickPower(S, now) * mult);
+  $("combo").hidden = combo < 5;
+  $("comboText").textContent = combo >= C.COMBO_MAX ? "FULL MOMENTUM x2" : `Momentum x${mult.toFixed(2)}`;
+  $("comboFill").style.width = Math.min(100, combo) + "%";
+  const hb = $("hollow"), h = S.hollow && S.hollow.until > now ? S.hollow : null;
+  if (h) {
+    if (hb.hidden) announce("A Hollow raider slows your harvest. Strike it down.");
+    hb.hidden = false; hb.style.left = h.x + "%"; hb.style.top = h.y + "%";
+    $("hollowHp").textContent = h.hp; hb.setAttribute("aria-label", `Strike the Hollow, ${h.hp} strikes left`);
+  } else hb.hidden = true;
   $("cycleName").textContent = `CYCLE ${R[S.cycle]} · ${C.CYCLES[S.cycle].name.toUpperCase()}` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
   const p = C.progress(S), pct = Math.floor(p * 100);
   $("debtFill").style.width = (p * 100).toFixed(1) + "%";
@@ -1079,6 +1091,13 @@ $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
 function reap() { C.reap(S, Date.now()); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
 $("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
+function strike() {
+  if (!S.hollow || modalOpen) return;
+  if (P.online) { sendAction({ a:"strike" }); return; }
+  if (C.strikeHollow(S, Date.now())) { sparkBurst(6); drain(); renderTop(); }
+}
+$("hollow").addEventListener("pointerdown", e => { e.preventDefault(); strike(); });
+$("hollow").addEventListener("click", e => { if (e.detail === 0) strike(); });   // keyboard
 $("spirit").addEventListener("click", e => { if (e.detail === 0) catchSpirit(); });
 function catchSpirit() {
   if (P.online) { sendAction({ a:"catch" }, b => { if (b.caught) toast(b.caught.kind === "souls" ? `The spirit gifts you ${C.fmt(b.caught.amount)} souls.` : b.caught.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s."); sparkBurst(20); }); return; }
@@ -1098,7 +1117,7 @@ setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
-  if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; }   // online: only the server decides events and spirits
+  if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
   drain(); watchTick(); renderTop();
 }, 100);
 setInterval(() => renderTab(false), 250);

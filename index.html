@@ -101,12 +101,16 @@ html.low-motion #hollow { animation:none; }
 .grey-head button, .grey-ups button { min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:6px 10px; }
 #greyPct { font:600 34px/1.1 var(--serif); color:var(--ash); }
 #greySub { font-size:12px; color:var(--lav); }
-.grey-field { position:relative; flex:1; min-height:0; width:100%; display:flex; justify-content:center; align-items:center; }
-#greyCanvas { display:block; width:auto; height:auto; max-width:100%; max-height:100%; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
+.grey-field { position:relative; flex:1; min-height:0; width:100%; max-width:1400px; overflow:hidden; display:flex; justify-content:center; align-items:center; }
+#greyCanvas { display:block; box-sizing:content-box; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
 .grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
 .grey-ups button:disabled { opacity:.5; }
-.grey-open { display:flex; flex-direction:column; align-items:center; margin-top:8px; border-color:rgba(199,166,106,.5); }
+.grey-open { display:flex; flex-direction:column; align-items:center; width:100%; min-height:52px; margin-top:8px; padding:9px 12px; border:1px solid rgba(199,166,106,.5); border-radius:6px; background:linear-gradient(100deg,#1f1929,#2a2238); }
+.grey-open:hover { background:linear-gradient(100deg,#292036,#362c49); }
+#spirit { image-rendering:pixelated; }
+@media (min-width:1500px) { #app { width:1460px; } }
+@media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }
 .grey-open small { color:var(--lav); font-size:11px; }
 @keyframes bob { 50% { transform:translateY(-7px); } }
 button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }
@@ -2479,8 +2483,17 @@ function watchTick() {
 // ------------------------------------------------------------ canvas
 const cv = $("field"), ctx = cv.getContext("2d");
 // Draw the existing scene at its logical resolution, then scale it into a
-// higher-density canvas so it remains crisp without changing game logic.
+// canvas sized to the screen's real pixels, so it stays sharp on phones and large monitors.
 ctx.scale(4, 4);
+const screenDpr = () => Math.min(3, window.devicePixelRatio || 1);
+function sizeScene() {
+  const w = Math.min(2560, Math.round(cv.clientWidth * screenDpr()));
+  if (!w || Math.abs(w - cv.width) < 2) return;          // not laid out yet, or already right
+  cv.width = w; cv.height = Math.round(w * 9 / 16);
+  ctx.setTransform(w / 192, 0, 0, cv.height / 108, 0, 0);
+}
+window.addEventListener("resize", sizeScene);
+if (window.ResizeObserver) new ResizeObserver(sizeScene).observe(cv);
 const W = 192, H = 108, GROUND = 88, VX = 92;
 const PAL = [null,
   { sky:["#100d18", "#191326", "#241a32"], ground:"#100d17", edge:"#49365d", accent:"#9571d8", glow:"#d8c9ee" },
@@ -2667,20 +2680,38 @@ document.addEventListener("keydown", e => {
 // ------------------------------------------------------------ Empty the Grey (second mode)
 let greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
 const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
+// The field is 18 x 24 cells. On a wide screen it is shown turned on its side (24 x 18); the rules are the same either way.
+let greyWide = false, greyScale = 1;
+const viewW = () => greyWide ? GH : GW, viewH = () => greyWide ? GW : GH;
+const viewOf = i => greyWide ? [Math.floor(i / GW), i % GW] : [i % GW, Math.floor(i / GW)];
+const cellAt = (vx, vy) => greyWide ? vx * GW + vy : vy * GW + vx;
+function sizeGrey() {
+  if (!greyOpen) return;
+  const c = $("greyCanvas"), box = c.parentElement, bw = box.clientWidth - 2, bh = box.clientHeight - 2;      // leave room for the border
+  greyWide = window.innerWidth > window.innerHeight;
+  const lw = viewW() * CELL, lh = viewH() * CELL;
+  const fit = bw > 0 && bh > 0 ? Math.min(bw / lw, bh / lh) : 1;
+  greyScale = Math.min(5, fit * screenDpr());
+  c.style.width = Math.floor(lw * fit) + "px"; c.style.height = Math.floor(lh * fit) + "px";
+  c.width = Math.round(lw * greyScale); c.height = Math.round(lh * greyScale);
+  greyBackField = 0; greyBlob = null;
+}
+window.addEventListener("resize", sizeGrey);
 function greyNote(text) {
   const n = $("greyNote"); n.textContent = text; n.hidden = false;
   clearTimeout(greyNoteTimer); greyNoteTimer = setTimeout(() => { n.hidden = true; }, 6000);
 }
 // What lies under the fog: a different quiet ruin for every field.
 function greyScenery(field) {
-  const c = document.createElement("canvas"); c.width = GW * CELL; c.height = GH * CELL;
-  const x = c.getContext("2d"); let seed = field * 7919;
+  const c = document.createElement("canvas"), W0 = viewW() * CELL, H0 = viewH() * CELL;
+  c.width = Math.round(W0 * greyScale); c.height = Math.round(H0 * greyScale);
+  const x = c.getContext("2d"); x.scale(greyScale, greyScale); let seed = field * 7919;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const hue = (250 + field * 37) % 360;
-  x.fillStyle = `hsl(${hue},30%,13%)`; x.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 160; i++) { x.fillStyle = `hsla(${hue},25%,${18 + rnd() * 14}%,.6)`; x.fillRect(rnd() * c.width, rnd() * c.height, 2 + rnd() * 5, 2); }
+  x.fillStyle = `hsl(${hue},30%,13%)`; x.fillRect(0, 0, W0, H0);
+  for (let i = 0; i < 160; i++) { x.fillStyle = `hsla(${hue},25%,${18 + rnd() * 14}%,.6)`; x.fillRect(rnd() * W0, rnd() * H0, 2 + rnd() * 5, 2); }
   for (let i = 0; i < 24; i++) {
-    const px = rnd() * (c.width - 30), py = 20 + rnd() * (c.height - 50), kind = Math.floor(rnd() * 4);
+    const px = rnd() * (W0 - 30), py = 20 + rnd() * (H0 - 50), kind = Math.floor(rnd() * 4);
     x.fillStyle = `hsl(${hue},12%,${30 + rnd() * 18}%)`;
     if (kind === 0) { x.fillRect(px, py + 8, 16, 20); x.beginPath(); x.arc(px + 8, py + 8, 8, Math.PI, 0); x.fill(); }          // headstone
     else if (kind === 1) { x.fillRect(px + 6, py, 4, 28); x.fillRect(px, py + 7, 16, 4); }                                       // cross
@@ -2694,22 +2725,24 @@ function greyDraw(ts) {
   const g = C.greyState(S), x = $("greyCanvas").getContext("2d");
   if (greyBackField !== g.field) { greyBack = greyScenery(g.field); greyBackField = g.field; }
   if (!greyBlob) {
-    greyBlob = document.createElement("canvas"); greyBlob.width = greyBlob.height = CELL * 2;
-    const b = greyBlob.getContext("2d"), gr = b.createRadialGradient(CELL, CELL, 0, CELL, CELL, CELL);
+    greyBlob = document.createElement("canvas"); greyBlob.width = greyBlob.height = Math.ceil(CELL * 2 * greyScale);
+    const b = greyBlob.getContext("2d"); b.scale(greyScale, greyScale);
+    const gr = b.createRadialGradient(CELL, CELL, 0, CELL, CELL, CELL);
     gr.addColorStop(0, "rgba(176,168,192,1)"); gr.addColorStop(.6, "rgba(150,142,168,.85)"); gr.addColorStop(1, "rgba(130,122,150,0)");
     b.fillStyle = gr; b.fillRect(0, 0, CELL * 2, CELL * 2);
   }
   const still = lowMotion(), t = still ? 0 : ts / 900, max = C.greyDepth(g.field);
-  x.globalAlpha = 1; x.drawImage(greyBack, 0, 0);
+  x.setTransform(greyScale, 0, 0, greyScale, 0, 0);
+  x.globalAlpha = 1; x.drawImage(greyBack, 0, 0, viewW() * CELL, viewH() * CELL);
   for (let i = 0; i < C.GREY_N; i++) {
     const d = +g.cells[i]; if (!d) continue;
-    const cx = (i % GW) * CELL, cy = Math.floor(i / GW) * CELL;
-    x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2);
+    const [vx, vy] = viewOf(i), cx = vx * CELL, cy = vy * CELL;
+    x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2, CELL * 2, CELL * 2);
     if (i % 7 === 0) { x.globalAlpha = .9; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(cx + 10 + Math.sin(t * 1.7 + i) * 5, cy + 10 + Math.cos(t + i) * 5, 2.2, 0, 7); x.fill(); }
   }
   // the scythe's reach
   const r = [1, 1.5, 2.3, 3][g.reach] * CELL;
-  x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc((greyCursor % GW) * CELL + 10, Math.floor(greyCursor / GW) * CELL + 10, r, 0, 7); x.stroke();
+  x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc(viewOf(greyCursor)[0] * CELL + 10, viewOf(greyCursor)[1] * CELL + 10, r, 0, 7); x.stroke();
   x.globalAlpha = 1;
   greyRaf = requestAnimationFrame(greyDraw);
 }
@@ -2733,13 +2766,13 @@ function greyStroke(p) {
 function greyPointer(e) {
   const c = $("greyCanvas"), r = c.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  const cx = Math.max(0, Math.min(GW - 1, Math.floor((e.clientX - r.left) / r.width * GW))), cy = Math.max(0, Math.min(GH - 1, Math.floor((e.clientY - r.top) / r.height * GH)));
-  const p = cy * GW + cx;
+  const cx = Math.max(0, Math.min(viewW() - 1, Math.floor((e.clientX - r.left) / r.width * viewW()))), cy = Math.max(0, Math.min(viewH() - 1, Math.floor((e.clientY - r.top) / r.height * viewH())));
+  const p = cellAt(cx, cy);
   if (p !== greyLast) { greyLast = p; greyStroke(p); }
 }
 function openGrey() {
   C.greyState(S); greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
-  $("greyMode").hidden = false; document.body.style.overflow = "hidden";
+  $("greyMode").hidden = false; document.body.style.overflow = "hidden"; sizeGrey();
   greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
 }
 function closeGrey() {
@@ -2758,8 +2791,9 @@ $("greyCanvas").addEventListener("keydown", e => {
   const move = { ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1] }[e.key];
   if (!move && e.key !== " " && e.key !== "Enter") return;
   e.preventDefault();
-  const x = Math.max(0, Math.min(GW - 1, greyCursor % GW + (move ? move[0] : 0))), y = Math.max(0, Math.min(GH - 1, Math.floor(greyCursor / GW) + (move ? move[1] : 0)));
-  greyStroke(y * GW + x);
+  const [ox, oy] = viewOf(greyCursor);
+  const x = Math.max(0, Math.min(viewW() - 1, ox + (move ? move[0] : 0))), y = Math.max(0, Math.min(viewH() - 1, oy + (move ? move[1] : 0)));
+  greyStroke(cellAt(x, y));
 });
 ["reach", "lantern"].forEach(id => $("grey-" + id).addEventListener("click", () => {
   if (P.online) sendAction({ a:"greyup", id }, greyHud);

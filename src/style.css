@@ -92,12 +92,16 @@ html.low-motion #hollow { animation:none; }
 .grey-head button, .grey-ups button { min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:6px 10px; }
 #greyPct { font:600 34px/1.1 var(--serif); color:var(--ash); }
 #greySub { font-size:12px; color:var(--lav); }
-.grey-field { position:relative; flex:1; min-height:0; width:100%; display:flex; justify-content:center; align-items:center; }
-#greyCanvas { display:block; width:auto; height:auto; max-width:100%; max-height:100%; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
+.grey-field { position:relative; flex:1; min-height:0; width:100%; max-width:1400px; overflow:hidden; display:flex; justify-content:center; align-items:center; }
+#greyCanvas { display:block; box-sizing:content-box; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
 .grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
 .grey-ups button:disabled { opacity:.5; }
-.grey-open { display:flex; flex-direction:column; align-items:center; margin-top:8px; border-color:rgba(199,166,106,.5); }
+.grey-open { display:flex; flex-direction:column; align-items:center; width:100%; min-height:52px; margin-top:8px; padding:9px 12px; border:1px solid rgba(199,166,106,.5); border-radius:6px; background:linear-gradient(100deg,#1f1929,#2a2238); }
+.grey-open:hover { background:linear-gradient(100deg,#292036,#362c49); }
+#spirit { image-rendering:pixelated; }
+@media (min-width:1500px) { #app { width:1460px; } }
+@media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }
 .grey-open small { color:var(--lav); font-size:11px; }
 @keyframes bob { 50% { transform:translateY(-7px); } }
 button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }

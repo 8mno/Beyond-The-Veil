@@ -364,6 +364,7 @@ function pickEdict(id) {
   if (C.chooseEdict(S, id)) { log(`Edict bound: ${C.EDICT_BY_ID[id].name}.`, "story"); announce("Edict bound."); save(); renderTop(); }
 }
 function edictWatch() {
+  if (menuOpen) return;
   const key = S.edictOffer && !S.edict ? S.cycle + ":" + S.edictOffer.join() : "";
   if (key && key !== edictAsked && !modalOpen) { edictAsked = key; edictSheet(); }   // waits for any open dialog (rebirth sheet, chapter story) to close first
   const b = $("edict");
@@ -1137,7 +1138,7 @@ function catchSpirit() {
 }
 // Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !greyOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !greyOpen && !menuOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
 
 // ------------------------------------------------------------ Empty the Grey (second mode)
@@ -1266,6 +1267,33 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen &
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);
 
+// ------------------------------------------------------------ title menu
+let menuOpen = false;
+const HOW_TO = `<p class="sheet-line"><b>Reap</b> souls by tapping, then spend them on harvesters that gather for you. Quick taps build momentum.</p>
+<p class="sheet-line"><b>Pay the debt</b> (the souls goal) to be reborn. Essence and Memories stay with you.</p>
+<p class="sheet-line"><b>Strike</b> Hollow raiders, <b>catch</b> wandering spirits, and keep your vows and daily rites for extra souls.</p>
+<p class="sheet-line"><b>Empty the Grey:</b> drag to sweep the fog. Ash buys a wider scythe and lanterns.</p>`;
+function titleRefresh() {
+  $("tPlayLabel").textContent = S.lifetime > 0 ? "Continue" : "Begin";
+  $("tPlaySub").textContent = `Cycle ${R[S.cycle]} · ${C.fmt(S.souls)} souls` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
+  $("tOnlineSub").textContent = P.online ? (P.username ? `Signed in as ${P.username}` : "Connected as guest") : "Accounts and cheat-resistant saves";
+}
+function openTitle() {
+  menuOpen = true; titleRefresh(); $("title").hidden = false; $("app").inert = true; document.body.style.overflow = "hidden"; $("tPlay").focus();
+}
+function closeTitle() {
+  menuOpen = false; $("title").hidden = true; $("app").inert = false; document.body.style.overflow = ""; drain(); renderTab(true); renderTop();
+}
+function goTab(id) { closeTitle(); setTab(id); const el = $("side"); if (el.scrollIntoView) el.scrollIntoView(); }
+$("tPlay").addEventListener("click", () => { closeTitle(); $("reap").focus(); });
+$("tGrey").addEventListener("click", () => { closeTitle(); openGrey(); });
+$("tOnline").addEventListener("click", () => { if (P.online) goTab("menu"); else if (P.token) { goOnline(); titleRefresh(); } else connectSheet(); });
+$("tRank").addEventListener("click", () => { if (P.online) goTab("rankings"); else connectSheet(); });
+$("tSettings").addEventListener("click", () => goTab("menu"));
+$("tHow").addEventListener("click", () => showModal({ kicker:"Guide", title:"How to play", html:HOW_TO }));
+$("menuBtn").addEventListener("click", () => { save(); openTitle(); });
+setInterval(() => { if (menuOpen) titleRefresh(); }, 500);
+
 // ------------------------------------------------------------ main loops
 let lastMs = Date.now();
 setInterval(() => {
@@ -1273,7 +1301,7 @@ setInterval(() => {
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
-  drain(); watchTick(); renderTop();
+  if (!menuOpen) { drain(); watchTick(); } renderTop();   // story pop-ups wait until you leave the title screen
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
@@ -1296,6 +1324,7 @@ function announceOffline(off) {
 resetWatch();
 if (P.online) syncState();
 renderTop(); renderTab(true);
+openTitle();
 if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");

@@ -346,6 +346,27 @@ function resetSheet() {
   });
 }
 
+// ------------------------------------------------------------ edicts (a choice at every rebirth)
+let edictAsked = "";
+function edictSheet() {
+  if (!S.edictOffer || S.edict) return;
+  const buttons = S.edictOffer.map(id => { const e = C.EDICT_BY_ID[id]; return { label:e.name, sub:e.desc, icon:"crown", cls:"plain", fn:() => pickEdict(id) }; });
+  buttons.push({ label:"Decide later", cls:"plain" });
+  showModal({ kicker:`Cycle ${R[S.cycle]} begins`, title:"Bind an Edict", text:"Choose one pact for this life. It lasts until your next rebirth, and every pact gives something up. You can decide later from the Harvest panel.", buttons, esc:buttons.length - 1 });
+}
+function pickEdict(id) {
+  if (P.online) { sendAction({ a:"edict", id }, () => { announce("Edict bound."); }); return; }
+  if (C.chooseEdict(S, id)) { log(`Edict bound: ${C.EDICT_BY_ID[id].name}.`, "story"); announce("Edict bound."); save(); renderTop(); }
+}
+function edictWatch() {
+  const key = S.edictOffer && !S.edict ? S.cycle + ":" + S.edictOffer.join() : "";
+  if (key && key !== edictAsked && !modalOpen) { edictAsked = key; edictSheet(); }   // waits for any open dialog (rebirth sheet, chapter story) to close first
+  const b = $("edict");
+  if (S.edict) { const e = C.EDICT_BY_ID[S.edict]; b.hidden = false; b.disabled = true; b.className = "edict-btn"; setHtml("edict", `${ico("crown")}<span><b>Edict: ${e.name}</b><small>${e.desc}</small></span>`, topCache); }
+  else if (S.edictOffer) { b.hidden = false; b.disabled = false; b.className = "edict-btn pending"; setHtml("edict", `${ico("crown")}<span><b>Bind an Edict</b><small>Three pacts are waiting. Choose one for this life.</small></span>`, topCache); }
+  else b.hidden = true;
+}
+
 // ------------------------------------------------------------ story hooks
 function showChapter(n) {
   const ch = ST.CHAPTERS[n];
@@ -833,6 +854,7 @@ function renderTop() {
   bar.setAttribute("aria-valuetext", `${pct}%: ${exact(S.run)} of ${exact(C.goal(S))} souls`);
   bar.title = `${exact(S.run)} / ${exact(C.goal(S))} souls. The bar is logarithmic, so early souls move it further.`;
   setHtml("nextTarget", nextTargetHtml(rate), topCache);
+  edictWatch();
   const a = $("ascend");
   if (S.cycle < C.FINAL_CYCLE) {
     const ok = C.canAscend(S);
@@ -1032,6 +1054,7 @@ $("tabs").addEventListener("keydown", e => {
   e.preventDefault(); tab = ids[n]; renderTab(true); renderTabs();
   const el = $("tabs").querySelector(`[data-tab="${tab}"]`); if (el) el.focus();
 });
+$("edict").addEventListener("click", () => edictSheet());
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
 function reap() { C.reap(S, Date.now()); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }

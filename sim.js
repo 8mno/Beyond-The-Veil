@@ -63,6 +63,8 @@ while (t < 200 * 3600) {
     log.push({ cycle: S.cycle, minutes: ((t - cycleStart) / 60).toFixed(1), essence: gain, souls: C.fmt(S.run) });
     cycleStart = t;
     C.ascend(S);
+    // EDICT=none | random | <id>: which Edict the bot binds after each rebirth (default: none)
+    if (S.edictOffer && process.env.EDICT && process.env.EDICT !== "none") { const want = process.env.EDICT === "random" ? S.edictOffer[Math.floor(Math.random() * 3)] : process.env.EDICT; C.chooseEdict(S, want) || C.chooseEdict(S, S.edictOffer[0]); }
     spendEssence();
   }
   if (S.cycle === C.FINAL_CYCLE && S.run >= C.goal(S)) {

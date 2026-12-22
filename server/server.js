@@ -126,6 +126,7 @@ function createServer(opts) {
       case "quest": { const sp = idStr(body.spirit); const r = sp && W.completeQuest(S, sp); return r ? { ok:true, extra:{ quest:r.id } } : { ok:false, error:"not_ready" }; }
       case "auto": S.autoOn = !S.autoOn; return { ok:true };
       case "skip": S.skipStory = !S.skipStory; return { ok:true };
+      case "edict": { const id = idStr(body.id); return id && C.chooseEdict(S, id) ? { ok:true } : { ok:false, error:"cannot_buy" }; }
       case "ascend": return C.canAscend(S) ? (C.ascend(S), { ok:true }) : { ok:false, error:"not_ready" };
       case "ending": { const id = idStr(body.id); return id && C.chooseEnding(S, id) ? { ok:true } : { ok:false, error:"not_ready" }; }
       case "ngplus": { if (C.endingsSeen(S) < 1) return { ok:false, error:"not_ready" }; p.S = C.newGamePlus(S); return { ok:true }; }

@@ -104,6 +104,29 @@ const ACH = [
 ];
 const ACH_BONUS = 0.02;
 
+// ---------------------------------------------------------------- edicts (Phase 4A)
+// At every rebirth the Warden is offered three Edicts and may bind one for that life. Each trades something for something,
+// so each cycle plays differently. An Edict lasts until the next rebirth. Multipliers are tuned to be roughly neutral overall.
+const EDICTS = [
+  { id:"bloodtide", name:"Bloodtide Pact",  desc:"Reaping power x5. Passive harvest x0.95.",           mult:{ click:5, sps:0.95 } },
+  { id:"quiet",     name:"Quiet Vigil",     desc:"Passive harvest x1.12. Reaping power x0.5.",         mult:{ sps:1.12, click:0.5 } },
+  { id:"hungry",    name:"Hungry Dead",     desc:"Wandering spirits come 33% more often. Passive x0.9.",  mult:{ spirit:0.75, sps:0.9 } },
+  { id:"frugal",    name:"Frugal Grave",    desc:"Harvesters cost 15% less. Passive harvest x0.93.",    mult:{ cost:0.85, sps:0.93 } },
+  { id:"longnight", name:"The Long Night",  desc:"Rituals recover 35% faster. Passive x0.88.",          mult:{ cd:0.65, sps:0.88 } },
+  { id:"dividend",  name:"Grave Dividend",  desc:"Rebirth grants 30% more Essence. Passive x0.84.",     mult:{ essence:1.3, sps:0.84 } },
+];
+const EDICT_BY_ID = {}; EDICTS.forEach(e => EDICT_BY_ID[e.id] = e);
+function edictMult(S, key) { const e = S.edict && EDICT_BY_ID[S.edict]; return e && e.mult[key] ? e.mult[key] : 1; }
+function offerEdicts(S) {
+  const pool = EDICTS.map(e => e.id);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  S.edict = null; S.edictOffer = pool.slice(0, 3);
+}
+function chooseEdict(S, id) {
+  if (S.edict || !S.edictOffer || S.edictOffer.indexOf(id) < 0) return false;
+  S.edict = id; S.edictOffer = null; return true;
+}
+
 // ---------------------------------------------------------------- state
 function newState() {
   return {
@@ -113,6 +136,7 @@ function newState() {
     essence:0, totalEssence:0, memories:{},
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
+    edict:null, edictOffer:null,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
     stats:{ ascensions:0, spirits:0, play:0 },
@@ -134,6 +158,9 @@ function deserialize(str) {
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
   S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
+  S.edict = EDICT_BY_ID[d.edict] ? d.edict : null;
+  S.edictOffer = Array.isArray(d.edictOffer) && !S.edict ? d.edictOffer.filter(id => EDICT_BY_ID[id]).slice(0, 3) : null;
+  if (S.edictOffer && !S.edictOffer.length) S.edictOffer = null;
   S.queue = [];
   return S;
 }
@@ -182,18 +209,18 @@ function genMult(S, g) {
 function spsBase(S) {
   let t = 0;
   for (const g of GENS) { const n = S.owned[g.id] || 0; if (n) t += g.sps * n * genMult(S, g); }
-  return t * globalMult(S);
+  return t * globalMult(S) * edictMult(S, "sps");
 }
 function sps(S, now) { return spsBase(S) * buffMult(S, "sps", now == null ? Date.now() : now); }
 function clickPower(S, now) {
   now = now == null ? Date.now() : now;
   const base = (1 + S.clickLevel) * Math.pow(1.5, memLevel(S, "grip")) * relicMult(S, r => r.click)
-             * globalMult(S) * buffMult(S, "click", now);
+             * globalMult(S) * edictMult(S, "click") * buffMult(S, "click", now);
   return base + sps(S, now) * 0.01 * memLevel(S, "siphon");
 }
 
 // ---------------------------------------------------------------- buying
-const genCost = (S, g, n) => Math.ceil(g.base * Math.pow(GROWTH, n == null ? (S.owned[g.id] || 0) : n) * Math.pow(0.97, memLevel(S, "thrift")));
+const genCost = (S, g, n) => Math.ceil(g.base * Math.pow(GROWTH, n == null ? (S.owned[g.id] || 0) : n) * Math.pow(0.97, memLevel(S, "thrift")) * edictMult(S, "cost"));
 const clickCost = S => Math.ceil(25 * Math.pow(1.6, S.clickLevel));
 const genVisible = (S, g) => g.minCycle <= S.cycle && ((S.owned[g.id] || 0) > 0 || S.run >= g.base * 0.4);
 
@@ -248,7 +275,7 @@ function reap(S, now) {
   addSouls(S, p); S.clicks++;
   return p;
 }
-function ritualCd(S, r) { return r.cd * Math.pow(0.92, memLevel(S, "cadence")); }
+function ritualCd(S, r) { return r.cd * Math.pow(0.92, memLevel(S, "cadence")) * edictMult(S, "cd"); }
 function ritualLeft(S, r, now) { return Math.max(0, ((S.rituals[r.id] || 0) - now) / 1000); }
 function ritualReady(S, r, now) { return S.cycle >= r.unlock && ritualLeft(S, r, now) <= 0; }
 function useRitual(S, id, now) {
@@ -260,7 +287,7 @@ function useRitual(S, id, now) {
   return true;
 }
 
-const spiritInterval = S => (90 + Math.random() * 150) * 1000 * Math.pow(0.85, memLevel(S, "lure"));
+const spiritInterval = S => (90 + Math.random() * 150) * 1000 * Math.pow(0.85, memLevel(S, "lure")) * edictMult(S, "spirit");
 function tickSpirit(S, now) {
   if (!unlocked(S, "spirits")) return;
   if (S.spirit && now > S.spirit.until) { S.spirit = null; S.nextSpirit = now + spiritInterval(S); }
@@ -301,7 +328,7 @@ function autoBuy(S) {
 
 // ---------------------------------------------------------------- rebirth & endings
 const canAscend = S => S.cycle < FINAL_CYCLE && S.run >= goal(S);
-const essenceGain = S => Math.floor(20 * Math.sqrt(S.run / goal(S)) * (1 + 0.1 * memLevel(S, "veil") + 0.1 * W.boonLevel(S, "seal")));
+const essenceGain = S => Math.floor(20 * Math.sqrt(S.run / goal(S)) * (1 + 0.1 * memLevel(S, "veil") + 0.1 * W.boonLevel(S, "seal")) * edictMult(S, "essence"));
 const startSouls = S => { const l = memLevel(S, "dowry"); return l ? DOWRY[l - 1] : 0; };
 
 function resetRun(S) {
@@ -315,6 +342,7 @@ function ascend(S) {
   S.essence += gain; S.totalEssence += gain;
   S.cycle++; S.stats.ascensions++;
   resetRun(S);
+  offerEdicts(S);
   W.sync(S);
   return gain;
 }
@@ -396,6 +424,7 @@ function fmtTime(s) {
 
 const API = {
   SAVE_VERSION, GENS, GEN_BY_ID, CYCLES, FINAL_CYCLE, MEMORIES, MEM_BY_ID, RITUALS, RELICS, ENDINGS, ACH, MILESTONES, UNLOCK, FRAGMENT_AT,
+  EDICTS, EDICT_BY_ID, edictMult, chooseEdict,
   newState, serialize, deserialize, offline, World:W,
   memLevel, endingsSeen, achCount, goal, progress, unlocked,
   globalMult, genMult, sps, spsBase, clickPower,

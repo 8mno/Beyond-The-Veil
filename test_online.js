@@ -33,7 +33,7 @@ srv.listen(0, "127.0.0.1", async () => {
     const buy = () => { const b = w.document.querySelector('[data-act="gen"]'); b.removeAttribute("disabled"); b.dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 })); return sleep(600); };
     await buy(); let owned = C.deserialize((await J("GET", "/api/state", null, reg.token)).state).owned.wisp; assert.strictEqual(owned, 1); ok("a legitimate purchase goes through the server");
     await buy(); owned = C.deserialize((await J("GET", "/api/state", null, reg.token)).state).owned.wisp; assert.strictEqual(owned, 1); ok("forcing a disabled buy button changes nothing: the server refuses it");
-    $("greyOpen").click();
+    $("tGrey").click();
     $("greyCanvas").dispatchEvent(new w.KeyboardEvent("keydown", { key:"ArrowRight", bubbles:true })); await sleep(1500);
     const grey = C.deserialize((await J("GET", "/api/state", null, reg.token)).state).grey;
     assert.ok(grey && grey.ash >= 5, "server grey " + JSON.stringify(grey && grey.ash)); ok("sweeping the Grey is carried out by the server");

@@ -97,12 +97,9 @@ html.low-motion #hollow { animation:none; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
 .grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
 .grey-ups button:disabled { opacity:.5; }
-.grey-open { display:flex; flex-direction:column; align-items:center; width:100%; min-height:52px; margin-top:8px; padding:9px 12px; border:1px solid rgba(199,166,106,.5); border-radius:6px; background:linear-gradient(100deg,#1f1929,#2a2238); }
-.grey-open:hover { background:linear-gradient(100deg,#292036,#362c49); }
 #spirit { image-rendering:pixelated; }
 @media (min-width:1500px) { #app { width:1460px; } }
 @media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }
-.grey-open small { color:var(--lav); font-size:11px; }
 #title { position:fixed; inset:0; z-index:32; display:flex; overflow-y:auto; padding:22px 16px; background:radial-gradient(ellipse at 50% 18%,#2b2040,#0c0a11 68%); text-align:center; }
 #title[hidden] { display:none; }
 .title-box { width:min(420px,100%); margin:auto; }

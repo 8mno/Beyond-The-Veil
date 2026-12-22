@@ -6,12 +6,14 @@ const t = 1e12, mid = 12 * C.GREY_W + 9;
 let S = C.newState();
 ok(S.grey === null, "nothing until the mode is used");
 C.sweep(S, [mid], t);
-ok(S.grey.ash === 5 && S.souls > 0, "a small scythe clears five cells and pays");
+ok(S.grey.ash === 5 && S.souls === 0 && S.lifetime === 0, "a small scythe clears five cells for ash, never souls");
 C.sweep(S, [mid], t); ok(S.grey.ash === 5, "cleared cells pay once");
 C.sweep(S, [-1, 9999, 1.5, "3"], t); ok(S.grey.ash === 5, "junk points ignored");
 for (let i = 0; i < C.GREY_N && S.grey.field === 1; i++) C.sweep(S, [i], t);
 ok(S.grey.field === 2 && S.stats.greyFields === 1, "emptying the field opens the next");
-ok(S.queue.some(e => e.type === "greyfield" && e.field === 1 && e.memory), "memory revealed");
+ok(S.queue.some(e => e.type === "greyfield" && e.field === 1 && e.memory && e.ash === 100), "memory revealed, ash bonus");
+ok(S.souls === 0 && C.globalMult(S) === 1 && !C.ACH.some(a => a.id === "a_grey"), "a whole field gives the idle game nothing");
+{ const rich = C.newState(); rich.totalEssence = 1000; rich.clickLevel = 50; C.sweep(rich, [mid], t); ok(rich.grey.ash === 5 && rich.souls === 0, "idle-game upgrades do not change the Grey"); }
 ok(C.greyProgress(S) < 0.05, "new field starts full");
 ok(C.greyDepth(1) === 1 && C.greyDepth(3) === 2 && C.greyDepth(99) === 4, "fog deepens and is capped");
 S.grey.ash = 149; ok(!C.greyBuy(S, "reach"), "cannot overspend");

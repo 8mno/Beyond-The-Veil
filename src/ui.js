@@ -408,7 +408,11 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "repelled") {
+  if (e.type === "daily") {
+    toast(`Rite complete: ${C.DAILY_BY_ID[e.id].text} (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "dailyall") {
+    toast(`All Daily Rites complete (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "repelled") {
     toast(`Hollow struck down (+${C.fmt(e.souls)} souls)`);
   } else if (e.type === "vow") {
     const v = C.VOW_BY_ID[e.id];
@@ -556,8 +560,19 @@ function vowsHtml() {
   }
   return h;
 }
+function dailyHtml() {
+  if (!S.daily) return "";
+  const left = Math.max(0, ((S.daily.day + 1) * 86400000 - Date.now()) / 1000);
+  let h = `<h3>Daily Rites</h3><div class="note">Each pays ${C.DAILY_MIN} minutes of souls; all three pay ${C.DAILY_ALL_MIN} more. New rites in ${Math.floor(left / 3600)}h ${Math.floor(left % 3600 / 60)}m. Missing a day costs nothing.</div>`;
+  for (const e of S.daily.list) {
+    const v = C.DAILY_BY_ID[e.id];
+    h += card({ icon:e.done ? "check" : "clock", title:v.text, cost:e.done ? "Done" : `${e.p}/${v.n}`, cls:e.done ? "sealed" : "" });
+  }
+  return h;
+}
 function reapersHtml() {
   let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += dailyHtml();
   h += vowsHtml();
   h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);

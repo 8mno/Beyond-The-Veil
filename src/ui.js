@@ -404,7 +404,12 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "ach") {
+  if (e.type === "vow") {
+    const v = C.VOW_BY_ID[e.id];
+    toast(`Vow kept: ${v.text} (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "vowall") {
+    toast(`All vows kept (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "ach") {
     const a = C.ACH.find(x => x.id === e.id);
     toast(`Trophy: ${a.name}`);
   } else if (e.type === "story") {
@@ -535,8 +540,19 @@ const TABS = [
   { id:"menu",      label:"Settings",   icon:"sliders",  open:() => true },
 ];
 
+function vowsHtml() {
+  if (!S.vows) return "";
+  let h = `<h3>Vows of this life</h3><div class="note">Optional. Each vow kept pays ${C.VOW_MIN} minutes of souls; keeping all three pays ${C.VOW_ALL_MIN} more. New vows are sworn at every rebirth.</div>`;
+  for (const e of S.vows.list) {
+    const v = C.VOW_BY_ID[e.id];
+    h += card({ icon:e.done ? "check" : "mark", title:v.text, tag:"run", cost:e.done ? "Kept" : `${e.p}/${v.n}`, cls:e.done ? "sealed" : "",
+      foot:e.done ? `<span class="gain">Paid ${C.VOW_MIN} min of souls</span>` : `<span>Reward ${C.VOW_MIN} min of souls</span>` });
+  }
+  return h;
+}
 function reapersHtml() {
   let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += vowsHtml();
   h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);
   h += card({ act:"click", icon:"relic", title:`Sharper Scythe`, desc:`Level ${S.clickLevel}. +1 base reaping power.`, cost:C.fmt(cc), costNote:"souls", disabled:S.souls < cc,

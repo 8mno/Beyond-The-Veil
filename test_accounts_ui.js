@@ -10,6 +10,7 @@ srv.listen(0, "127.0.0.1", async () => {
     const errors = []; const vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
     const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), { runScripts:"dangerously", pretendToBeVisual:true, url:"http://localhost/", virtualConsole:vc,
       beforeParse(w) {
+        w.__VEIL_SERVER = base;
         w.fetch = (u, o) => fetch(u, o);
         const noop = new Proxy(function () {}, { get: (t, k) => k === "canvas" ? {} : (k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop(){} }) : noop), apply: () => noop, set: () => true });
         w.HTMLCanvasElement.prototype.getContext = () => noop; w.HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,";
@@ -22,8 +23,8 @@ srv.listen(0, "127.0.0.1", async () => {
     await sleep(600);
     assert.ok(!w.document.querySelector('[data-tab="rankings"]').matches("[aria-selected=true]")); ok("rankings tab exists but is locked while offline");
     click(w.document.querySelector('[data-tab="menu"]')); await sleep(300); click(w.document.querySelector('[data-act="online"]')); await sleep(100);
-    assert.ok(!$("modal").hidden && $("accUser") && $("accPass") && /^https:\/\/.+/.test($("srvUrl").value) && $("srvUrl").closest("details")); ok("Play online opens a sheet with the official server already filled in (under Advanced), plus username and password");
-    $("srvUrl").value = base; $("accUser").value = "Moonlit"; $("accPass").value = "short"; btn("Create account").click(); await sleep(400);
+    assert.ok(!$("modal").hidden && $("accUser") && $("accPass") && !$("srvUrl") && !$("modal").querySelector("input[type=url]")); ok("Play online opens a sheet with only username and password (no server address field)");
+    $("accUser").value = "Moonlit"; $("accPass").value = "short"; btn("Create account").click(); await sleep(400);
     assert.ok(!$("modal").hidden && !prefs().online); ok("a weak password keeps the sheet open and stays offline");
     $("accPass").value = "correct horse battery"; btn("Create account").click(); await sleep(900); await closeStory();
     console.log(JSON.stringify(prefs()), $("modal").hidden, Array.from(w.document.querySelectorAll(".toast")).map(t => t.textContent)); assert.ok($("modal").hidden && prefs().online === true && prefs().username === "Moonlit" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(prefs().token)); ok("creating an account signs in and saves the session");
@@ -36,7 +37,7 @@ srv.listen(0, "127.0.0.1", async () => {
     assert.strictEqual(prefs().online, false); assert.strictEqual(prefs().token, ""); ok("logging out clears the session and returns to offline play");
     await closeStory();
     click(w.document.querySelector('[data-act="online"]')); await sleep(100);
-    $("srvUrl").value = base; $("accUser").value = "moonlit"; $("accPass").value = "wrong password!"; btn("Log in").click(); await sleep(500);
+    $("accUser").value = "moonlit"; $("accPass").value = "wrong password!"; btn("Log in").click(); await sleep(500);
     assert.ok(!$("modal").hidden && !prefs().online); ok("a wrong password is refused");
     $("accPass").value = "correct horse battery"; btn("Log in").click(); await sleep(900); await closeStory();
     assert.ok(prefs().online === true && prefs().username === "Moonlit"); ok("logging back in restores the account");

@@ -4,23 +4,22 @@
 const C = Core, ST = Story, Wd = Core.World;
 const $ = id => document.getElementById(id);
 const KEY = "soulHarvest_v2";
-const DEFAULT_SERVER = "https://veil-server-production-54a3cab2.up.railway.app";   // the official server; players can override it under Advanced
+const DEFAULT_SERVER = "https://veil-server-production-54a3cab2.up.railway.app";   // the official server; fixed, there is no setting for it
 const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the game save
 const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
 const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, server:"", token:"", online:false, username:"" };
+  const p = { qty:1, motion:"auto", rooms:{}, token:"", online:false, username:"" };
   try {
     const r = JSON.parse(localStorage.getItem(PKEY));
     if (r) {
       if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
       if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
-      if (typeof r.server === "string" && r.server.length < 200) p.server = r.server;
       if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
       if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
-      p.online = r.online === true && !!p.server && !!p.token;
+      p.online = r.online === true && !!p.token;
     }
   } catch (e) { /* defaults */ }
   return p;
@@ -99,7 +98,7 @@ function announce(msg) { const el = $("sr-status"); el.textContent = ""; setTime
 // The local engine keeps ticking only so numbers move smoothly between syncs.
 let inflight = 0, pendingReaps = 0, reapsDuringFlight = 0, srvSpirit = null, netDown = false;
 async function api(method, path, body) {
-  const res = await fetch(P.server.replace(/\/+$/, "") + path, { method, headers:Object.assign({ "Content-Type":"application/json" }, P.token ? { Authorization:"Bearer " + P.token } : {}), body:body ? JSON.stringify(body) : undefined });
+  const res = await fetch(serverUrl() + path, { method, headers:Object.assign({ "Content-Type":"application/json" }, P.token ? { Authorization:"Bearer " + P.token } : {}), body:body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await res.json(); } catch (e) { /* non-json */ }
   return { code:res.status, body:j };
 }
@@ -167,27 +166,32 @@ function onlineReaction(a, id, body) {
   } else if (a === "send") { const e = Wd.EXP_BY_ID[id]; toast(`The journey begins. Back in ${C.fmtTime(e.mins * 60)}.`); }
 }
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+// The game talks to one official server. There is no field for it. Only a page served from localhost (tests, local development)
+// may point elsewhere, via window.__VEIL_SERVER. This keeps honest players on the real server; it is not a security boundary,
+// since anyone can edit a page they run themselves. The real protection is that the server decides everything.
+function serverUrl() {
+  const h = location.hostname;
+  const o = (h === "localhost" || h === "127.0.0.1") && typeof window.__VEIL_SERVER === "string" ? window.__VEIL_SERVER : "";
+  return (o || DEFAULT_SERVER).replace(/\/+$/, "");
+}
 const AUTH_ERR = { bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
 const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
   showModal({
     kicker:"Online mode", title:"Play on a server",
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
-      `<details class="sheet-line"><summary>Server address (advanced, already filled in)</summary><input id="srvUrl" type="url" aria-label="Server address" value="${esc(P.server || DEFAULT_SERVER)}" style="${FIELD}"></details>` +
       `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
       `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` +
       `<p class="sheet-line dim small">There is no email, so a forgotten password cannot be reset. Keep it safe.</p>`,
     buttons:[{ label:"Log in", cls:"primary plain", keep:true, fn:() => doConnect("login") }, { label:"Create account", cls:"plain", keep:true, fn:() => doConnect("signup") },
       { label:"Play as guest (not ranked)", cls:"plain", keep:true, fn:() => doConnect("guest") }, { label:"Cancel", cls:"plain" }], esc:3, focus:0,
   });
-  setTimeout(() => { const i = $("srvUrl"); if (i) i.focus(); }, 0);
+  setTimeout(() => { const i = $("accUser"); if (i) i.focus(); }, 0);
 }
 async function doConnect(mode) {
-  const url = ($("srvUrl").value || "").trim().replace(/\/+$/, ""), user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
-  if (!/^https:\/\/[^\s/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) { toast("Use an https:// address (http only for localhost)."); return; }
+  const user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
   if (mode !== "guest" && (!user || !pass)) { toast("Enter a username and password."); return; }
-  const prev = { server:P.server, token:P.token, username:P.username };
-  P.server = url;
+  const prev = { token:P.token, username:P.username };
   const reuseGuest = mode === "guest" && P.token && !P.username;
   if (!reuseGuest) {
     const path = mode === "login" ? "/api/login" : mode === "signup" ? "/api/signup" : "/api/register";
@@ -245,7 +249,7 @@ function rankingsHtml() {
   return h;
 }
 function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
-function goOnline() { if (P.server && P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
+function goOnline() { if (P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -805,7 +809,7 @@ function menuHtml() {
   if (P.online && !P.username) h += card({ act:"claimname", icon:"crown", title:"Create an account", desc:"Pick a name to join the Rankings and log in from other devices. Your progress stays." });
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
-  else if (P.server && P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
+  else if (P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
   else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: the server keeps your progress. Log in or create an account, no address needed.", cost:"Connect" });
   if (C.endingsSeen(S) > 0) h += card({ act:"ngplus", icon:"ending", title:"Begin New Game+" });
   if (!P.online) h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });

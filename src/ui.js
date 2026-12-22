@@ -108,7 +108,7 @@ function adopt(r) {
   for (let i = 0; i < reapsDuringFlight; i++) C.reap(st, Date.now());   // keep taps made while the request was in flight
   reapsDuringFlight = 0; if (greyQueue.length) C.sweep(st, greyQueue, Date.now());
   S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
-  (r.body.events || []).forEach(handle);
+  (r.body.events || []).forEach(route);
   return true;
 }
 function netError(r, e) {
@@ -411,8 +411,7 @@ function showEnding(id) {
 }
 function handle(e) {
   if (e.type === "greyfield") {
-    log(`Field ${e.field} emptied. ${e.memory}`, "story");
-    toast(`Field ${e.field} emptied (+${C.fmt(e.souls)} souls)`);
+    toast(`Field ${e.field} emptied (+${e.ash} ash)`);
     greyNote(`Under the fog of field ${e.field}: ${e.memory}`);
   } else if (e.type === "daily") {
     toast(`Rite complete: ${C.DAILY_BY_ID[e.id].text} (+${C.fmt(e.souls)} souls)`);
@@ -442,7 +441,13 @@ function handle(e) {
     showEnding(e.id);
   }
 }
-function drain() { while (S.queue.length) handle(S.queue.shift()); }
+// The two games keep their events apart: while the title screen or the Grey is up, the idle game's pop-ups wait.
+let held = [];
+function route(e) { if (e.type !== "greyfield" && menuOpen) held.push(e); else handle(e); }
+function drain() {
+  const q = held.concat(S.queue.splice(0)); held = [];
+  q.forEach(route);
+}
 
 // ------------------------------------------------------------ actions
 function flash() { if (lowMotion()) return; const f = $("flash"); f.classList.add("on"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("on"))); }
@@ -1214,7 +1219,7 @@ function greyHud() {
   if (!greyOpen) return;
   const g = C.greyState(S);
   $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
-  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash · ${C.fmt(S.souls)} souls` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
+  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
   for (const id of ["reach", "lantern"]) {
     const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]], btn = $("grey-" + id);
     btn.textContent = cost == null ? `${up.name} (max)` : `${up.name} ${g[id]}/${up.costs.length} · ${cost} ash`;
@@ -1235,19 +1240,18 @@ function greyPointer(e) {
   if (p !== greyLast) { greyLast = p; greyStroke(p); }
 }
 function openGrey() {
-  C.greyState(S); greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
+  C.greyState(S); $("title").inert = true; greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
   $("greyMode").hidden = false; document.body.style.overflow = "hidden"; sizeGrey();
   greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
 }
 function closeGrey() {
-  greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; document.body.style.overflow = ""; save(); $("greyOpen").focus();
+  greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; $("title").inert = false; save(); titleRefresh(); $("tGrey").focus();
 }
 async function flushSweep() {
   if (!P.online || !greyQueue.length || inflight) return;
   const pts = greyQueue.splice(0, C.GREY_MAX_PTS);
   await sendAction({ a:"sweep", pts });
 }
-$("greyOpen").addEventListener("click", openGrey);
 $("greyClose").addEventListener("click", closeGrey);
 $("greyCanvas").addEventListener("pointerdown", e => { e.preventDefault(); greyLast = -1; try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ } greyPointer(e); });
 $("greyCanvas").addEventListener("pointermove", e => { if (e.buttons) greyPointer(e); });
@@ -1272,7 +1276,7 @@ let menuOpen = false;
 const HOW_TO = `<p class="sheet-line"><b>Reap</b> souls by tapping, then spend them on harvesters that gather for you. Quick taps build momentum.</p>
 <p class="sheet-line"><b>Pay the debt</b> (the souls goal) to be reborn. Essence and Memories stay with you.</p>
 <p class="sheet-line"><b>Strike</b> Hollow raiders, <b>catch</b> wandering spirits, and keep your vows and daily rites for extra souls.</p>
-<p class="sheet-line"><b>Empty the Grey:</b> drag to sweep the fog. Ash buys a wider scythe and lanterns.</p>`;
+<p class="sheet-line"><b>Empty the Grey</b> is a separate game: drag to sweep the fog. Its ash buys a wider scythe and lanterns. Nothing carries between the two.</p>`;
 function titleRefresh() {
   $("tPlayLabel").textContent = S.lifetime > 0 ? "Continue" : "Begin";
   $("tPlaySub").textContent = `Cycle ${R[S.cycle]} · ${C.fmt(S.souls)} souls` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
@@ -1286,7 +1290,7 @@ function closeTitle() {
 }
 function goTab(id) { closeTitle(); setTab(id); const el = $("side"); if (el.scrollIntoView) el.scrollIntoView(); }
 $("tPlay").addEventListener("click", () => { closeTitle(); $("reap").focus(); });
-$("tGrey").addEventListener("click", () => { closeTitle(); openGrey(); });
+$("tGrey").addEventListener("click", openGrey);                              // the menu stays underneath; Back returns to it
 $("tOnline").addEventListener("click", () => { if (P.online) goTab("menu"); else if (P.token) { goOnline(); titleRefresh(); } else connectSheet(); });
 $("tRank").addEventListener("click", () => { if (P.online) goTab("rankings"); else connectSheet(); });
 $("tSettings").addEventListener("click", () => goTab("menu"));
@@ -1301,7 +1305,7 @@ setInterval(() => {
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
-  if (!menuOpen) { drain(); watchTick(); } renderTop();   // story pop-ups wait until you leave the title screen
+  drain(); if (!menuOpen) watchTick(); renderTop();   // idle-game pop-ups wait until you leave the title screen
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);

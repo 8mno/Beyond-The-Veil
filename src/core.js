@@ -96,7 +96,6 @@ const ACH = [
   { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
   { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
   { id:"a_combo",   name:"Unbroken Rhythm",   desc:"Reach full momentum",             check:S => S.stats.bestCombo >= 100 },
-  { id:"a_grey",    name:"Clear Sight",       desc:"Empty 3 fields of the Grey",      check:S => S.stats.greyFields >= 3 },
   { id:"a_rites",   name:"Faithful Warden",   desc:"Complete all Daily Rites 3 times", check:S => S.stats.rites >= 3 },
   { id:"a_hollow",  name:"Warden's Wrath",    desc:"Strike down 10 Hollow raiders",   check:S => S.stats.repelled >= 10 },
   { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
@@ -259,6 +258,7 @@ function deserialize(str) {
     if (list.length) S.vows = { list, bonus:!!d.vows.bonus && list.every(e => e.done) };
   }
   if (!S.vows) rollVows(S);
+  delete S.achievements.a_grey;          // the Grey no longer counts toward the idle game
   S.queue = [];
   return S;
 }
@@ -448,7 +448,8 @@ function strikeHollow(S, now) {
   return { hp:0, souls };
 }
 
-// Empty the Grey: a second mode. A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
+// Empty the Grey: a separate game. It neither pays into the idle game nor borrows from it.
+// A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
 const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
 const GREY_RADIUS = [1, 1.5, 2.3, 3];
 const GREY_UPGRADES = { reach:{ name:"Wider Scythe", costs:[150, 500, 1500] }, lantern:{ name:"Grave Lanterns", costs:[200, 400, 800, 1600, 3200] } };
@@ -476,12 +477,12 @@ function greyHit(S, idxs, now) {
   let cleared = 0;
   for (const i of idxs) if (a[i] > "0") { a[i] = String(a[i] - 1); if (a[i] === "0") cleared++; }
   g.cells = a.join("");
-  if (cleared) { g.ash += cleared; addSouls(S, cleared * Math.max(clickPower(S, now) * 0.2, spsBase(S) * 0.05)); }
+  g.ash += cleared;
   if (/^0+$/.test(g.cells)) {
-    const souls = Math.max(spsBase(S) * 120, clickPower(S, now) * 50), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
-    addSouls(S, souls); S.stats.greyFields++;
+    const ash = 100 * Math.min(10, g.field), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
+    g.ash += ash; S.stats.greyFields++;
     const done = g.field; g.field++; g.cells = greyNew(g.field);
-    emit(S, { type:"greyfield", field:done, souls, memory });
+    emit(S, { type:"greyfield", field:done, ash, memory });
   }
   return cleared;
 }

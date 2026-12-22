@@ -946,6 +946,7 @@ const ACH = [
   { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
   { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
   { id:"a_combo",   name:"Unbroken Rhythm",   desc:"Reach full momentum",             check:S => S.stats.bestCombo >= 100 },
+  { id:"a_rites",   name:"Faithful Warden",   desc:"Complete all Daily Rites 3 times", check:S => S.stats.rites >= 3 },
   { id:"a_hollow",  name:"Warden's Wrath",    desc:"Strike down 10 Hollow raiders",   check:S => S.stats.repelled >= 10 },
   { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
   { id:"a_c3",      name:"Tide Turner",       desc:"Begin Cycle III",               check:S => S.cycle >= 3 },
@@ -1004,7 +1005,36 @@ function rollVows(S) {
   }
   S.vows = { list:picked, bonus:false };
 }
+// Daily Rites: three goals per UTC day. No streaks, so a missed day costs nothing.
+const DAILY = [
+  { id:"d_reap",   kind:"reap",   n:300, min:1, text:"Reap 300 times by hand" },
+  { id:"d_buy",    kind:"buy",    n:30,  min:1, text:"Raise 30 harvesters" },
+  { id:"d_hollow", kind:"hollow", n:3,   min:1, text:"Strike down 3 Hollow raiders" },
+  { id:"d_relic",  kind:"relic",  n:3,   min:2, text:"Claim 3 relics" },
+  { id:"d_spirit", kind:"spirit", n:2,   min:2, text:"Catch 2 wandering spirits" },
+];
+const DAILY_BY_ID = {}; DAILY.forEach(v => DAILY_BY_ID[v.id] = v);
+const DAILY_MIN = 10, DAILY_ALL_MIN = 30, DAILY_FROM = 500, DAY = 86400000;
+function tickDaily(S, now) {
+  const day = Math.floor(now / DAY);
+  if (S.lifetime < DAILY_FROM || (S.daily && S.daily.day >= day)) return;   // never rolls backwards
+  const pool = DAILY.filter(v => v.min <= S.cycle), list = [];
+  while (list.length < 3 && pool.length) list.push({ id:pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id, p:0, done:false });
+  S.daily = { day, list, bonus:false };
+}
+function dailyTick(S, kind) {
+  if (!S.daily) return;
+  for (const e of S.daily.list) {
+    const v = DAILY_BY_ID[e.id];
+    if (e.done || v.kind !== kind || ++e.p < v.n) continue;
+    e.done = true; const g = vowPurse(S, DAILY_MIN); addSouls(S, g); emit(S, { type:"daily", id:e.id, souls:g });
+  }
+  if (!S.daily.bonus && S.daily.list.every(e => e.done)) {
+    S.daily.bonus = true; S.stats.rites++; const g = vowPurse(S, DAILY_ALL_MIN); addSouls(S, g); emit(S, { type:"dailyall", souls:g });
+  }
+}
 function vowTick(S, kind, n) {
+  dailyTick(S, kind);
   if (!S.vows) return;
   let all = true;
   for (const e of S.vows.list) {
@@ -1031,10 +1061,10 @@ function newState() {
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
     edict:null, edictOffer:null, vows:null,
-    combo:0, lastReap:0, hollow:null, nextHollow:0,
+    daily:null, combo:0, lastReap:0, hollow:null, nextHollow:0,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
-    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0 },
+    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 },
     skipStory:false,
     world:W.newWorld(),
     lastSave:Date.now(),
@@ -1049,7 +1079,7 @@ function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
   const S = Object.assign(newState(), d);
   S.v = SAVE_VERSION;
-  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0 }, d.stats);
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
   S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
@@ -1060,6 +1090,11 @@ function deserialize(str) {
   S.lastReap = +d.lastReap || 0; S.nextHollow = +d.nextHollow || 0;
   const h = d.hollow;
   S.hollow = h && h.hp > 0 && h.until > 0 ? { x:+h.x || 50, y:+h.y || 40, hp:Math.min(99, +h.hp), max:Math.min(99, +h.max || +h.hp), until:+h.until } : null;
+  S.daily = null;
+  if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
+    const list = d.daily.list.filter(e => e && DAILY_BY_ID[e.id]).slice(0, 3).map(e => { const max = DAILY_BY_ID[e.id].n, p = Math.max(0, Math.min(max, Math.floor(+e.p || 0))); return { id:e.id, p, done:p >= max }; });
+    if (list.length) S.daily = { day:Math.floor(+d.daily.day), list, bonus:!!d.daily.bonus && list.every(e => e.done) };
+  }
   S.vows = null;
   if (d.vows && Array.isArray(d.vows.list) && S.cycle >= 2) {
     const list = d.vows.list.filter(e => e && VOW_BY_ID[e.id]).slice(0, 3).map(e => ({ id:e.id, p:Math.max(0, Math.min(VOW_BY_ID[e.id].n, +e.p || 0)), done:(+e.p || 0) >= VOW_BY_ID[e.id].n }));
@@ -1305,7 +1340,8 @@ function newGamePlus(S) {
   const N = newState();
   N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
   N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
-  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo };
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo, rites:S.stats.rites };
+  N.daily = S.daily;
   N.lifetime = S.lifetime; N.clicks = S.clicks;
   N.world = S.world;
   return N;
@@ -1337,6 +1373,7 @@ function tick(S, dt, now) {
   addSouls(S, sps(S, now) * dt);
   tickSpirit(S, now);
   tickHollow(S, now);
+  tickDaily(S, now);
   if (unlocked(S, "automation") && S.autoOn) {
     S._auto = (S._auto || 0) + dt;
     const every = 6 - 1.5 * memLevel(S, "servant2");
@@ -1379,7 +1416,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };
@@ -1798,7 +1835,11 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "repelled") {
+  if (e.type === "daily") {
+    toast(`Rite complete: ${C.DAILY_BY_ID[e.id].text} (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "dailyall") {
+    toast(`All Daily Rites complete (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "repelled") {
     toast(`Hollow struck down (+${C.fmt(e.souls)} souls)`);
   } else if (e.type === "vow") {
     const v = C.VOW_BY_ID[e.id];
@@ -1946,8 +1987,19 @@ function vowsHtml() {
   }
   return h;
 }
+function dailyHtml() {
+  if (!S.daily) return "";
+  const left = Math.max(0, ((S.daily.day + 1) * 86400000 - Date.now()) / 1000);
+  let h = `<h3>Daily Rites</h3><div class="note">Each pays ${C.DAILY_MIN} minutes of souls; all three pay ${C.DAILY_ALL_MIN} more. New rites in ${Math.floor(left / 3600)}h ${Math.floor(left % 3600 / 60)}m. Missing a day costs nothing.</div>`;
+  for (const e of S.daily.list) {
+    const v = C.DAILY_BY_ID[e.id];
+    h += card({ icon:e.done ? "check" : "clock", title:v.text, cost:e.done ? "Done" : `${e.p}/${v.n}`, cls:e.done ? "sealed" : "" });
+  }
+  return h;
+}
 function reapersHtml() {
   let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += dailyHtml();
   h += vowsHtml();
   h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);

@@ -22,3 +22,4 @@ jobs:
       - run: node test_accounts.js
       - run: node test_accounts_ui.js
       - run: node test_edicts.js
+      - run: node test_vows.js

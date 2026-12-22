@@ -968,6 +968,47 @@ function chooseEdict(S, id) {
   S.edict = id; S.edictOffer = null; return true;
 }
 
+// ---------------------------------------------------------------- vows (optional goals for each life)
+const VOWS = [
+  { id:"reap_a",   kind:"reap",   n:150, min:2, text:"Reap 150 times by hand" },
+  { id:"reap_b",   kind:"reap",   n:400, min:2, text:"Reap 400 times by hand" },
+  { id:"buy_a",    kind:"buy",    n:40,  min:2, text:"Raise 40 harvesters" },
+  { id:"buy_b",    kind:"buy",    n:90,  min:2, text:"Raise 90 harvesters" },
+  { id:"relic_a",  kind:"relic",  n:4,   min:2, text:"Claim 4 relics" },
+  { id:"spirit_a", kind:"spirit", n:3,   min:2, text:"Catch 3 wandering spirits" },
+  { id:"ritual_a", kind:"ritual", n:4,   min:3, text:"Perform 4 rituals" },
+];
+const VOW_BY_ID = {}; VOWS.forEach(v => VOW_BY_ID[v.id] = v);
+const VOW_MIN = 5, VOW_ALL_MIN = 15;   // minutes of production each pays (all three: a bigger purse)
+const vowPurse = (S, min) => Math.max(sps(S) * min * 60, 200 * S.cycle * S.cycle);
+function rollVows(S) {
+  if (S.cycle < 2) { S.vows = null; return; }
+  const pool = VOWS.filter(v => v.min <= S.cycle);
+  const picked = [], kinds = {};
+  while (picked.length < 3 && pool.length) {
+    const v = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    if (kinds[v.kind]) continue;           // one goal per kind keeps the three different
+    kinds[v.kind] = true; picked.push({ id:v.id, p:0, done:false });
+  }
+  S.vows = { list:picked, bonus:false };
+}
+function vowTick(S, kind, n) {
+  if (!S.vows) return;
+  let all = true;
+  for (const e of S.vows.list) {
+    const v = VOW_BY_ID[e.id];
+    if (!e.done && v.kind === kind) {
+      e.p = Math.min(v.n, e.p + (n || 1));
+      if (e.p >= v.n) { e.done = true; const g = vowPurse(S, VOW_MIN); addSouls(S, g); emit(S, { type:"vow", id:e.id, souls:g }); }
+    }
+    if (!e.done) all = false;
+  }
+  if (all && !S.vows.bonus) {
+    S.vows.bonus = true; const g = vowPurse(S, VOW_ALL_MIN); addSouls(S, g);
+    emit(S, { type:"vowall", souls:g });
+  }
+}
+
 // ---------------------------------------------------------------- state
 function newState() {
   return {
@@ -977,7 +1018,7 @@ function newState() {
     essence:0, totalEssence:0, memories:{},
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
-    edict:null, edictOffer:null,
+    edict:null, edictOffer:null, vows:null,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
     stats:{ ascensions:0, spirits:0, play:0 },
@@ -1002,6 +1043,12 @@ function deserialize(str) {
   S.edict = EDICT_BY_ID[d.edict] ? d.edict : null;
   S.edictOffer = Array.isArray(d.edictOffer) && !S.edict ? d.edictOffer.filter(id => EDICT_BY_ID[id]).slice(0, 3) : null;
   if (S.edictOffer && !S.edictOffer.length) S.edictOffer = null;
+  S.vows = null;
+  if (d.vows && Array.isArray(d.vows.list) && S.cycle >= 2) {
+    const list = d.vows.list.filter(e => e && VOW_BY_ID[e.id]).slice(0, 3).map(e => ({ id:e.id, p:Math.max(0, Math.min(VOW_BY_ID[e.id].n, +e.p || 0)), done:(+e.p || 0) >= VOW_BY_ID[e.id].n }));
+    if (list.length) S.vows = { list, bonus:!!d.vows.bonus && list.every(e => e.done) };
+  }
+  if (!S.vows) rollVows(S);
   S.queue = [];
   return S;
 }
@@ -1073,6 +1120,7 @@ function buyGen(S, id) {
   const c = genCost(S, g);
   if (S.souls < c) return false;
   S.souls -= c; S.owned[id] = (S.owned[id] || 0) + 1;
+  vowTick(S, "buy");
   return true;
 }
 function buyGenMany(S, id, qty) {
@@ -1096,6 +1144,7 @@ function buyRelic(S, id) {
   const r = RELIC_BY_ID[id];
   if (!r || !relicVisible(S, r) || S.souls < r.cost) return false;
   S.souls -= r.cost; S.relics[id] = true;
+  vowTick(S, "relic");
   return true;
 }
 
@@ -1114,6 +1163,7 @@ function buyMemory(S, id) {
 function reap(S, now) {
   const p = clickPower(S, now);
   addSouls(S, p); S.clicks++;
+  vowTick(S, "reap");
   return p;
 }
 function ritualCd(S, r) { return r.cd * Math.pow(0.92, memLevel(S, "cadence")) * edictMult(S, "cd"); }
@@ -1125,6 +1175,7 @@ function useRitual(S, id, now) {
   if (r.instant) addSouls(S, sps(S, now) * r.instant);
   else { S.buffs = S.buffs.filter(b => b.id !== r.id); S.buffs.push({ id:r.id, type:r.type, mult:r.mult, until:now + r.dur * 1000 }); }
   S.rituals[id] = now + ritualCd(S, r) * 1000;
+  vowTick(S, "ritual");
   return true;
 }
 
@@ -1147,6 +1198,7 @@ function catchSpirit(S, now) {
   else if (r < 0.9) { S.buffs = S.buffs.filter(b => b.id !== "spirit_sps"); S.buffs.push({ id:"spirit_sps", type:"sps", mult:7, until:now + 30000 }); res = { kind:"frenzy" }; }
   else { S.buffs = S.buffs.filter(b => b.id !== "spirit_click"); S.buffs.push({ id:"spirit_click", type:"click", mult:20, until:now + 15000 }); res = { kind:"whispers" }; }
   S.spirit = null; S.nextSpirit = now + spiritInterval(S); S.stats.spirits++;
+  vowTick(S, "spirit");
   return res;
 }
 
@@ -1184,6 +1236,7 @@ function ascend(S) {
   S.cycle++; S.stats.ascensions++;
   resetRun(S);
   offerEdicts(S);
+  rollVows(S);
   W.sync(S);
   return gain;
 }
@@ -1265,7 +1318,7 @@ function fmtTime(s) {
 
 const API = {
   SAVE_VERSION, GENS, GEN_BY_ID, CYCLES, FINAL_CYCLE, MEMORIES, MEM_BY_ID, RITUALS, RELICS, ENDINGS, ACH, MILESTONES, UNLOCK, FRAGMENT_AT,
-  EDICTS, EDICT_BY_ID, edictMult, chooseEdict,
+  EDICTS, EDICT_BY_ID, edictMult, chooseEdict, VOWS, VOW_BY_ID, VOW_MIN, VOW_ALL_MIN, vowPurse,
   newState, serialize, deserialize, offline, World:W,
   memLevel, endingsSeen, achCount, goal, progress, unlocked,
   globalMult, genMult, sps, spsBase, clickPower,
@@ -1686,7 +1739,12 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "ach") {
+  if (e.type === "vow") {
+    const v = C.VOW_BY_ID[e.id];
+    toast(`Vow kept: ${v.text} (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "vowall") {
+    toast(`All vows kept (+${C.fmt(e.souls)} souls)`);
+  } else if (e.type === "ach") {
     const a = C.ACH.find(x => x.id === e.id);
     toast(`Trophy: ${a.name}`);
   } else if (e.type === "story") {
@@ -1817,8 +1875,19 @@ const TABS = [
   { id:"menu",      label:"Settings",   icon:"sliders",  open:() => true },
 ];
 
+function vowsHtml() {
+  if (!S.vows) return "";
+  let h = `<h3>Vows of this life</h3><div class="note">Optional. Each vow kept pays ${C.VOW_MIN} minutes of souls; keeping all three pays ${C.VOW_ALL_MIN} more. New vows are sworn at every rebirth.</div>`;
+  for (const e of S.vows.list) {
+    const v = C.VOW_BY_ID[e.id];
+    h += card({ icon:e.done ? "check" : "mark", title:v.text, tag:"run", cost:e.done ? "Kept" : `${e.p}/${v.n}`, cls:e.done ? "sealed" : "",
+      foot:e.done ? `<span class="gain">Paid ${C.VOW_MIN} min of souls</span>` : `<span>Reward ${C.VOW_MIN} min of souls</span>` });
+  }
+  return h;
+}
 function reapersHtml() {
   let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
+  h += vowsHtml();
   h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);
   h += card({ act:"click", icon:"relic", title:`Sharper Scythe`, desc:`Level ${S.clickLevel}. +1 base reaping power.`, cost:C.fmt(cc), costNote:"souls", disabled:S.souls < cc,

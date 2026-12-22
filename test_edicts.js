@@ -53,7 +53,7 @@ srv.listen(0, "127.0.0.1", async () => {
         const noop = new Proxy(function () {}, { get: (t, k) => k === "canvas" ? {} : (k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop(){} }) : noop), apply: () => noop, set: () => true });
         w.HTMLCanvasElement.prototype.getContext = () => noop; w.HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,"; } });
     const w = dom.window, $ = id => w.document.getElementById(id), click = el => el.dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 }));
-    await sleep(700); assert.ok($("edict").hidden); ok("no Edict banner before the first offer");
+    await sleep(700); assert.ok(!$("title").hidden); $("tPlay").click(); await sleep(150); assert.ok($("title").hidden && $("edict").hidden); ok("the title screen closes on Continue, with no Edict banner before the first offer");
     click($("ascend")); await sleep(100); $("mbtns").children[0].click(); await sleep(400);
     assert.ok(!$("modal").hidden && /Bind an Edict/.test($("mtitle").textContent) && $("mbtns").children.length === 4); ok("rebirth opens the three-way Edict choice");
     $("mbtns").children[1].click(); await sleep(300);

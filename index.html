@@ -112,6 +112,19 @@ html.low-motion #hollow { animation:none; }
 @media (min-width:1500px) { #app { width:1460px; } }
 @media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }
 .grey-open small { color:var(--lav); font-size:11px; }
+#title { position:fixed; inset:0; z-index:32; display:flex; overflow-y:auto; padding:22px 16px; background:radial-gradient(ellipse at 50% 18%,#2b2040,#0c0a11 68%); text-align:center; }
+#title[hidden] { display:none; }
+.title-box { width:min(420px,100%); margin:auto; }
+.title-name { margin:8px 0 2px; font:500 clamp(30px,8vw,46px)/1.1 var(--serif); letter-spacing:.12em; color:var(--ash); }
+.title-name span { display:block; color:var(--lav); }
+.title-nav { display:grid; gap:9px; margin-top:26px; }
+.title-nav button, .menu-btn { border:1px solid var(--edge-strong); border-radius:8px; background:rgba(28,23,36,.92); }
+.title-nav button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:54px; padding:8px 12px; }
+.title-nav button:hover, .menu-btn:hover { border-color:var(--gold); }
+.title-nav small { color:var(--lav); font-size:11px; }
+.title-nav .title-main { min-height:68px; border-color:var(--gold); background:linear-gradient(100deg,#3b2c52,#2a2238); font:600 19px var(--serif); }
+.menu-btn { min-height:36px; margin-top:8px; padding:4px 16px; font-size:12px; letter-spacing:.1em; }
+@media (max-height:620px) and (min-width:600px) { .title-box { width:min(640px,100%); } .title-nav { grid-template-columns:1fr 1fr; margin-top:14px; } .title-nav .title-main { grid-column:1/-1; min-height:52px; } .title-name span { display:inline; } }
 @keyframes bob { 50% { transform:translateY(-7px); } }
 button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }
 button:focus-visible,[tabindex]:focus-visible,a:focus-visible { outline:3px solid var(--glow); outline-offset:2px; }
@@ -385,6 +398,7 @@ html.low-motion #spirit { animation:none; }
     <div class="header-side">
       <div class="status-label"><i></i> THE THRESHOLD IS OPEN</div>
       <div id="cycleName"></div>
+      <button id="menuBtn" class="menu-btn" type="button">Menu</button>
     </div>
   </header>
 
@@ -437,6 +451,21 @@ html.low-motion #spirit { animation:none; }
   <footer class="site-footer"><span>THE DEAD REMEMBER.</span><span>THE VEIL FORGETS.</span></footer>
 </div>
 
+<div id="title" hidden role="dialog" aria-label="Main menu">
+  <div class="title-box">
+    <div class="eyebrow">A GOTHIC INCREMENTAL RPG</div>
+    <div class="title-name">BEYOND <span>THE VEIL</span></div>
+    <div class="brand-subtitle">THE LAST WARDEN</div>
+    <nav class="title-nav">
+      <button id="tPlay" type="button" class="title-main"><b id="tPlayLabel">Begin</b><small id="tPlaySub"></small></button>
+      <button id="tGrey" type="button"><b>Empty the Grey</b><small>Sweep the fog away</small></button>
+      <button id="tOnline" type="button"><b>Play online</b><small id="tOnlineSub"></small></button>
+      <button id="tRank" type="button"><b>Rankings</b><small>See who has gone furthest</small></button>
+      <button id="tSettings" type="button"><b>Settings</b><small>Save, export, story, motion</small></button>
+      <button id="tHow" type="button"><b>How to play</b></button>
+    </nav>
+  </div>
+</div>
 <div id="greyMode" hidden role="region" aria-label="Empty the Grey">
   <div class="grey-head">
     <button id="greyClose" type="button">Back</button>
@@ -1901,6 +1930,7 @@ function pickEdict(id) {
   if (C.chooseEdict(S, id)) { log(`Edict bound: ${C.EDICT_BY_ID[id].name}.`, "story"); announce("Edict bound."); save(); renderTop(); }
 }
 function edictWatch() {
+  if (menuOpen) return;
   const key = S.edictOffer && !S.edict ? S.cycle + ":" + S.edictOffer.join() : "";
   if (key && key !== edictAsked && !modalOpen) { edictAsked = key; edictSheet(); }   // waits for any open dialog (rebirth sheet, chapter story) to close first
   const b = $("edict");
@@ -2674,7 +2704,7 @@ function catchSpirit() {
 }
 // Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !greyOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !greyOpen && !menuOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
 
 // ------------------------------------------------------------ Empty the Grey (second mode)
@@ -2803,6 +2833,33 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen &
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);
 
+// ------------------------------------------------------------ title menu
+let menuOpen = false;
+const HOW_TO = `<p class="sheet-line"><b>Reap</b> souls by tapping, then spend them on harvesters that gather for you. Quick taps build momentum.</p>
+<p class="sheet-line"><b>Pay the debt</b> (the souls goal) to be reborn. Essence and Memories stay with you.</p>
+<p class="sheet-line"><b>Strike</b> Hollow raiders, <b>catch</b> wandering spirits, and keep your vows and daily rites for extra souls.</p>
+<p class="sheet-line"><b>Empty the Grey:</b> drag to sweep the fog. Ash buys a wider scythe and lanterns.</p>`;
+function titleRefresh() {
+  $("tPlayLabel").textContent = S.lifetime > 0 ? "Continue" : "Begin";
+  $("tPlaySub").textContent = `Cycle ${R[S.cycle]} · ${C.fmt(S.souls)} souls` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
+  $("tOnlineSub").textContent = P.online ? (P.username ? `Signed in as ${P.username}` : "Connected as guest") : "Accounts and cheat-resistant saves";
+}
+function openTitle() {
+  menuOpen = true; titleRefresh(); $("title").hidden = false; $("app").inert = true; document.body.style.overflow = "hidden"; $("tPlay").focus();
+}
+function closeTitle() {
+  menuOpen = false; $("title").hidden = true; $("app").inert = false; document.body.style.overflow = ""; drain(); renderTab(true); renderTop();
+}
+function goTab(id) { closeTitle(); setTab(id); const el = $("side"); if (el.scrollIntoView) el.scrollIntoView(); }
+$("tPlay").addEventListener("click", () => { closeTitle(); $("reap").focus(); });
+$("tGrey").addEventListener("click", () => { closeTitle(); openGrey(); });
+$("tOnline").addEventListener("click", () => { if (P.online) goTab("menu"); else if (P.token) { goOnline(); titleRefresh(); } else connectSheet(); });
+$("tRank").addEventListener("click", () => { if (P.online) goTab("rankings"); else connectSheet(); });
+$("tSettings").addEventListener("click", () => goTab("menu"));
+$("tHow").addEventListener("click", () => showModal({ kicker:"Guide", title:"How to play", html:HOW_TO }));
+$("menuBtn").addEventListener("click", () => { save(); openTitle(); });
+setInterval(() => { if (menuOpen) titleRefresh(); }, 500);
+
 // ------------------------------------------------------------ main loops
 let lastMs = Date.now();
 setInterval(() => {
@@ -2810,7 +2867,7 @@ setInterval(() => {
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
-  drain(); watchTick(); renderTop();
+  if (!menuOpen) { drain(); watchTick(); } renderTop();   // story pop-ups wait until you leave the title screen
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
@@ -2833,6 +2890,7 @@ function announceOffline(off) {
 resetWatch();
 if (P.online) syncState();
 renderTop(); renderTab(true);
+openTitle();
 if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");

@@ -16,6 +16,7 @@ const w = dom.window, $ = id => w.document.getElementById(id), sleep = ms => new
 const click = el => el.dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 }));
 (async () => {
   await sleep(1500);
+  $("tPlay").click(); await sleep(150);      // leave the title screen
   for (let i = 0; i < 8 && !$("modal").hidden && !/Final Reckoning/.test($("mtitle").textContent); i++) { click($("mbtns").children[0]); await sleep(40); }
   assert.ok(/Final Reckoning/.test($("mtitle").textContent), "finale modal; got: " + $("mtitle").textContent + " hidden=" + $("modal").hidden); console.log("ok - finale opens");
   const b = $("mbtns").children; assert.strictEqual(b.length, 4);

@@ -1,0 +1,26 @@
+// The title screen. Usage: JSDOM_PATH=... node test_title.js
+const assert = require("assert"), fs = require("fs");
+const { JSDOM, VirtualConsole } = require(process.env.JSDOM_PATH || "jsdom");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0; const ok = m => { n++; console.log("ok - " + m); };
+(async () => {
+  const errors = [], vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), { runScripts:"dangerously", pretendToBeVisual:true, url:"http://localhost/", virtualConsole:vc,
+    beforeParse(w) {
+      const noop = new Proxy(function () {}, { get: (t, k) => k === "canvas" ? {} : (k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop(){} }) : noop), apply: () => noop, set: () => true });
+      w.HTMLCanvasElement.prototype.getContext = () => noop; w.HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,";
+    } });
+  const w = dom.window, $ = id => w.document.getElementById(id);
+  await sleep(1400);
+  assert.ok(!$("title").hidden && $("tPlayLabel").textContent === "Begin"); ok("a new game opens on the title screen with Begin");
+  assert.ok($("modal").hidden); ok("story pop-ups wait behind the title screen");
+  $("tHow").click(); assert.ok(!$("modal").hidden && /How to play/.test($("mtitle").textContent)); ok("How to play opens from the menu"); $("mbtns").children[0].click();
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown", { code:"Space", bubbles:true })); assert.strictEqual($("souls").textContent, "0"); ok("space does not reap behind the menu");
+  $("tPlay").click(); await sleep(400);
+  assert.ok($("title").hidden && !$("modal").hidden && /Debt/.test($("mtitle").textContent)); ok("Begin enters the game and then tells the story"); $("mbtns").children[0].click();
+  $("menuBtn").click(); assert.ok(!$("title").hidden); ok("the Menu button returns to the title");
+  $("tSettings").click(); assert.ok($("title").hidden && w.document.querySelector('[data-act="export"]')); ok("Settings opens the settings tab");
+  $("menuBtn").click(); $("tGrey").click(); assert.ok($("title").hidden && !$("greyMode").hidden); ok("Empty the Grey starts from the menu"); $("greyClose").click();
+  $("menuBtn").click(); $("tOnline").click(); assert.ok(!$("modal").hidden && $("accUser")); ok("Play online opens the sign-in sheet");
+  assert.deepStrictEqual(errors, []); ok("no runtime errors"); console.log(n + " title checks passed"); process.exit(0);
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });

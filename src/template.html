@@ -52,6 +52,7 @@
         <button id="hollow" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-h-ghoul"/></svg><b id="hollowHp"></b></button>
       </div>
       <button id="reap" class="primary-action" aria-describedby="reapHint"><svg class="icon action-icon" aria-hidden="true"><use href="#i-soul"/></svg><span class="reap-copy"><span class="reap-title">Reap the Lost</span><small id="reapHint">GATHER THE LOST <span id="reapGain"></span></small></span></button>
+      <button id="greyOpen" type="button" class="wide grey-open"><b>Empty the Grey</b><small>Sweep the fog away. See what lies under it.</small></button>
       <div id="combo" class="combo" hidden><span id="comboText"></span><div class="bar"><i id="comboFill"></i></div></div>
       <div class="progress-block">
         <div class="progress-meta"><span id="debtLabel" class="progress-title"></span><span id="debtPct" class="progress-pct"></span></div>
@@ -80,6 +81,17 @@
   <footer class="site-footer"><span>THE DEAD REMEMBER.</span><span>THE VEIL FORGETS.</span></footer>
 </div>
 
+<div id="greyMode" hidden role="region" aria-label="Empty the Grey">
+  <div class="grey-head">
+    <button id="greyClose" type="button">Back</button>
+    <div><div class="eyebrow">THE GREY EMPTIED</div><div id="greyPct">0.0%</div><div id="greySub"></div></div>
+  </div>
+  <div class="grey-field">
+    <canvas id="greyCanvas" width="360" height="480" tabindex="0" aria-label="Fog field. Drag to sweep, or use the arrow keys."></canvas>
+    <div id="greyNote" role="status" hidden></div>
+  </div>
+  <div class="grey-ups"><button id="grey-reach" type="button"></button><button id="grey-lantern" type="button"></button></div>
+</div>
 <div id="modal" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle" aria-describedby="mtext" tabindex="-1">
     <div class="modal-ornament" aria-hidden="true"><svg class="icon"><use href="#i-star"/></svg></div>

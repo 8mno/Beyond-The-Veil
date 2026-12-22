@@ -26,3 +26,4 @@ jobs:
       - run: node test_server_lock.js
       - run: node test_momentum.js
       - run: node test_daily.js
+      - run: node test_grey.js

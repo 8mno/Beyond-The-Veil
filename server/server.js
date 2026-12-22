@@ -110,6 +110,15 @@ function createServer(opts) {
         p.reapTokens -= k; for (let i = 0; i < k; i++) C.reap(S, now); return { ok:true, extra:{ reaped:k } };
       }
       case "catch": { const r = C.catchSpirit(S, now); return r ? { ok:true, extra:{ caught:r } } : { ok:false, error:"no_spirit" }; }
+      case "sweep": {
+        const pts = body.pts;
+        if (!Array.isArray(pts) || !pts.length || pts.length > C.GREY_MAX_PTS || !pts.every(i => num(i, 0, C.GREY_N - 1) != null)) return { ok:false, error:"bad_request" };
+        // at most 40 strokes a second, so a script cannot empty fields faster than a fast hand
+        p.strokes = Math.min(60, (p.strokes == null ? 60 : p.strokes) + Math.max(0, now - (p.strokeAt || now)) * 0.04); p.strokeAt = now;
+        const k = Math.min(pts.length, Math.floor(p.strokes)); if (k < 1) return { ok:false, error:"too_fast" };
+        p.strokes -= k; C.sweep(S, pts.slice(0, k), now); return { ok:true };
+      }
+      case "greyup": { const id = idStr(body.id); return id && C.greyBuy(S, id) ? { ok:true } : { ok:false, error:"cannot_afford" }; }
       case "strike": { const r = C.strikeHollow(S, now); return r ? { ok:true, extra:{ strike:r } } : { ok:false, error:"no_hollow" }; }
       case "gen": {
         const id = idStr(body.id), q = body.q === "max" ? "max" : num(body.q, 1, 100);

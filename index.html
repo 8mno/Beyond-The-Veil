@@ -95,6 +95,19 @@ canvas#field { width:100%; height:auto; aspect-ratio:16/9; display:block; backgr
 html.low-motion #hollow { animation:none; }
 .combo { margin:6px 0 0; font-size:12px; letter-spacing:.06em; color:var(--gold); text-align:center; }
 .combo .bar { height:4px; margin-top:3px; }
+#greyMode { position:fixed; inset:0; z-index:35; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px; background:#0c0a11; text-align:center; }
+#greyMode[hidden], #greyNote[hidden] { display:none; }
+.grey-head { width:min(520px,100%); display:grid; grid-template-columns:64px 1fr 64px; align-items:center; }
+.grey-head button, .grey-ups button { min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:6px 10px; }
+#greyPct { font:600 34px/1.1 var(--serif); color:var(--ash); }
+#greySub { font-size:12px; color:var(--lav); }
+.grey-field { position:relative; flex:1; min-height:0; width:100%; display:flex; justify-content:center; align-items:center; }
+#greyCanvas { display:block; width:auto; height:auto; max-width:100%; max-height:100%; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
+#greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
+.grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
+.grey-ups button:disabled { opacity:.5; }
+.grey-open { display:flex; flex-direction:column; align-items:center; margin-top:8px; border-color:rgba(199,166,106,.5); }
+.grey-open small { color:var(--lav); font-size:11px; }
 @keyframes bob { 50% { transform:translateY(-7px); } }
 button { font:inherit; color:var(--text); cursor:pointer; transition:background .18s,border-color .18s,transform .18s,box-shadow .18s; }
 button:focus-visible,[tabindex]:focus-visible,a:focus-visible { outline:3px solid var(--glow); outline-offset:2px; }
@@ -391,6 +404,7 @@ html.low-motion #spirit { animation:none; }
         <button id="hollow" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-h-ghoul"/></svg><b id="hollowHp"></b></button>
       </div>
       <button id="reap" class="primary-action" aria-describedby="reapHint"><svg class="icon action-icon" aria-hidden="true"><use href="#i-soul"/></svg><span class="reap-copy"><span class="reap-title">Reap the Lost</span><small id="reapHint">GATHER THE LOST <span id="reapGain"></span></small></span></button>
+      <button id="greyOpen" type="button" class="wide grey-open"><b>Empty the Grey</b><small>Sweep the fog away. See what lies under it.</small></button>
       <div id="combo" class="combo" hidden><span id="comboText"></span><div class="bar"><i id="comboFill"></i></div></div>
       <div class="progress-block">
         <div class="progress-meta"><span id="debtLabel" class="progress-title"></span><span id="debtPct" class="progress-pct"></span></div>
@@ -419,6 +433,17 @@ html.low-motion #spirit { animation:none; }
   <footer class="site-footer"><span>THE DEAD REMEMBER.</span><span>THE VEIL FORGETS.</span></footer>
 </div>
 
+<div id="greyMode" hidden role="region" aria-label="Empty the Grey">
+  <div class="grey-head">
+    <button id="greyClose" type="button">Back</button>
+    <div><div class="eyebrow">THE GREY EMPTIED</div><div id="greyPct">0.0%</div><div id="greySub"></div></div>
+  </div>
+  <div class="grey-field">
+    <canvas id="greyCanvas" width="360" height="480" tabindex="0" aria-label="Fog field. Drag to sweep, or use the arrow keys."></canvas>
+    <div id="greyNote" role="status" hidden></div>
+  </div>
+  <div class="grey-ups"><button id="grey-reach" type="button"></button><button id="grey-lantern" type="button"></button></div>
+</div>
 <div id="modal" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle" aria-describedby="mtext" tabindex="-1">
     <div class="modal-ornament" aria-hidden="true"><svg class="icon"><use href="#i-star"/></svg></div>
@@ -946,6 +971,7 @@ const ACH = [
   { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
   { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
   { id:"a_combo",   name:"Unbroken Rhythm",   desc:"Reach full momentum",             check:S => S.stats.bestCombo >= 100 },
+  { id:"a_grey",    name:"Clear Sight",       desc:"Empty 3 fields of the Grey",      check:S => S.stats.greyFields >= 3 },
   { id:"a_rites",   name:"Faithful Warden",   desc:"Complete all Daily Rites 3 times", check:S => S.stats.rites >= 3 },
   { id:"a_hollow",  name:"Warden's Wrath",    desc:"Strike down 10 Hollow raiders",   check:S => S.stats.repelled >= 10 },
   { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
@@ -1061,10 +1087,10 @@ function newState() {
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
     edict:null, edictOffer:null, vows:null,
-    daily:null, combo:0, lastReap:0, hollow:null, nextHollow:0,
+    daily:null, grey:null, combo:0, lastReap:0, hollow:null, nextHollow:0,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
-    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 },
+    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 },
     skipStory:false,
     world:W.newWorld(),
     lastSave:Date.now(),
@@ -1079,7 +1105,7 @@ function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
   const S = Object.assign(newState(), d);
   S.v = SAVE_VERSION;
-  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 }, d.stats);
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
   S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
@@ -1090,6 +1116,13 @@ function deserialize(str) {
   S.lastReap = +d.lastReap || 0; S.nextHollow = +d.nextHollow || 0;
   const h = d.hollow;
   S.hollow = h && h.hp > 0 && h.until > 0 ? { x:+h.x || 50, y:+h.y || 40, hp:Math.min(99, +h.hp), max:Math.min(99, +h.max || +h.hp), until:+h.until } : null;
+  S.grey = null;
+  const q = d.grey;
+  if (q && q.field >= 1) {
+    const field = Math.min(9999, Math.floor(+q.field)), max = greyDepth(field), int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v || 0)));
+    const good = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max) && /[1-9]/.test(q.cells);
+    S.grey = { field, cells:good ? q.cells : greyNew(field), ash:int(q.ash, 1e9), reach:int(q.reach, GREY_UPGRADES.reach.costs.length), lantern:int(q.lantern, GREY_UPGRADES.lantern.costs.length), acc:Math.max(0, Math.min(1, +q.acc || 0)) };
+  }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
     const list = d.daily.list.filter(e => e && DAILY_BY_ID[e.id]).slice(0, 3).map(e => { const max = DAILY_BY_ID[e.id].n, p = Math.max(0, Math.min(max, Math.floor(+e.p || 0))); return { id:e.id, p, done:p >= max }; });
@@ -1290,6 +1323,78 @@ function strikeHollow(S, now) {
   return { hp:0, souls };
 }
 
+// Empty the Grey: a second mode. A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
+const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
+const GREY_RADIUS = [1, 1.5, 2.3, 3];
+const GREY_UPGRADES = { reach:{ name:"Wider Scythe", costs:[150, 500, 1500] }, lantern:{ name:"Grave Lanterns", costs:[200, 400, 800, 1600, 3200] } };
+const GREY_MEMORIES = [
+  "A child's shoe, set neatly by a door that is gone.",
+  "Your own handwriting on a stone: 'I will come back for them.'",
+  "A bell with no tongue. You remember who took it.",
+  "Two cups on a table, one still waiting.",
+  "The first name you ever wrote in the ledger.",
+  "A road that leads home, if home had stayed.",
+  "Someone has been leaving flowers. Recently.",
+  "Under the last of the fog, your own shadow, sleeping.",
+];
+const greyDepth = field => 1 + Math.min(3, Math.floor((field - 1) / 2));
+const greyNew = field => String(greyDepth(field)).repeat(GREY_N);
+function greyState(S) { return S.grey || (S.grey = { field:1, cells:greyNew(1), ash:0, reach:0, lantern:0, acc:0 }); }
+function greyProgress(S) {
+  const g = greyState(S); let left = 0;
+  for (let i = 0; i < GREY_N; i++) left += +g.cells[i];
+  return 1 - left / (GREY_N * greyDepth(g.field));
+}
+// Lower the fog on the given cells by one layer each, pay for the ones that clear, and open the next field when none is left.
+function greyHit(S, idxs, now) {
+  const g = greyState(S), a = g.cells.split("");
+  let cleared = 0;
+  for (const i of idxs) if (a[i] > "0") { a[i] = String(a[i] - 1); if (a[i] === "0") cleared++; }
+  g.cells = a.join("");
+  if (cleared) { g.ash += cleared; addSouls(S, cleared * Math.max(clickPower(S, now) * 0.2, spsBase(S) * 0.05)); }
+  if (/^0+$/.test(g.cells)) {
+    const souls = Math.max(spsBase(S) * 120, clickPower(S, now) * 50), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
+    addSouls(S, souls); S.stats.greyFields++;
+    const done = g.field; g.field++; g.cells = greyNew(g.field);
+    emit(S, { type:"greyfield", field:done, souls, memory });
+  }
+  return cleared;
+}
+function greyBrush(reach, p) {
+  const r = GREY_RADIUS[reach], cx = p % GREY_W, cy = Math.floor(p / GREY_W), out = [], k = Math.ceil(r);
+  for (let y = Math.max(0, cy - k); y <= Math.min(GREY_H - 1, cy + k); y++)
+    for (let x = Math.max(0, cx - k); x <= Math.min(GREY_W - 1, cx + k); x++)
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) out.push(y * GREY_W + x);
+  return out;
+}
+function sweep(S, points, now) {
+  now = now == null ? Date.now() : now;
+  if (!Array.isArray(points)) return 0;
+  let cleared = 0;
+  for (const p of points.slice(0, GREY_MAX_PTS)) {
+    if (!Number.isInteger(p) || p < 0 || p >= GREY_N) continue;
+    const field = greyState(S).field;
+    cleared += greyHit(S, greyBrush(S.grey.reach, p), now);
+    if (S.grey.field !== field) break;           // a stroke never spills into the next field
+  }
+  return cleared;
+}
+function greyBuy(S, id) {
+  const u = GREY_UPGRADES[id]; if (!u || !Object.prototype.hasOwnProperty.call(GREY_UPGRADES, id)) return false;
+  const g = greyState(S), cost = u.costs[g[id]];
+  if (cost == null || g.ash < cost) return false;
+  g.ash -= cost; g[id]++; return true;
+}
+// Lanterns clear on their own, in a fixed scattered order so the browser and the server agree on which cell goes next.
+function tickGrey(S, dt, now) {
+  const g = S.grey; if (!g || !g.lantern) return;
+  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern);
+  while (g.acc >= 1) {
+    g.acc -= 1;
+    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], now); break; } }
+  }
+}
+
 function autoBuy(S) {
   let bought = 0;
   while (bought < 10) {
@@ -1340,8 +1445,8 @@ function newGamePlus(S) {
   const N = newState();
   N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
   N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
-  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo, rites:S.stats.rites };
-  N.daily = S.daily;
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo, rites:S.stats.rites, greyFields:S.stats.greyFields };
+  N.daily = S.daily; N.grey = S.grey;
   N.lifetime = S.lifetime; N.clicks = S.clicks;
   N.world = S.world;
   return N;
@@ -1374,6 +1479,7 @@ function tick(S, dt, now) {
   tickSpirit(S, now);
   tickHollow(S, now);
   tickDaily(S, now);
+  tickGrey(S, dt, now);
   if (unlocked(S, "automation") && S.autoOn) {
     S._auto = (S._auto || 0) + dt;
     const every = 6 - 1.5 * memLevel(S, "servant2");
@@ -1416,7 +1522,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };
@@ -1533,7 +1639,8 @@ function adopt(r) {
   if (!r.body || !r.body.state) return false;
   let st; try { st = C.deserialize(r.body.state); } catch (e) { return false; }
   for (let i = 0; i < reapsDuringFlight; i++) C.reap(st, Date.now());   // keep taps made while the request was in flight
-  reapsDuringFlight = 0; S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
+  reapsDuringFlight = 0; if (greyQueue.length) C.sweep(st, greyQueue, Date.now());
+  S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
   (r.body.events || []).forEach(handle);
   return true;
 }
@@ -1554,7 +1661,7 @@ async function sendAction(body, onOk) {
   if (r.code === 401) return netError(r);
   if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
   adopt(r);
-  if (r.body.ok === false && r.body.error && body.a !== "reap" && body.a !== "strike") toast(ERR_TEXT[r.body.error] || "The server refused that.");
+  if (r.body.ok === false && r.body.error && body.a !== "reap" && body.a !== "strike" && body.a !== "sweep") toast(ERR_TEXT[r.body.error] || "The server refused that.");
   if (r.body.ok && onOk) onOk(r.body);
   renderTab(true); renderTop();
 }
@@ -1565,7 +1672,7 @@ async function flushReaps() {
   if (r && r.code !== 401 && r.code !== 429) adopt(r); else if (r && r.code === 401) netError(r);
 }
 async function syncState() {
-  if (!P.online || inflight || pendingReaps) return;
+  if (!P.online || inflight || pendingReaps || greyQueue.length) return;
   const r = await serverCall("GET", "/api/state");
   if (r && r.code === 401) return netError(r);
   if (r) { adopt(r); renderTab(false); }
@@ -1835,7 +1942,11 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "daily") {
+  if (e.type === "greyfield") {
+    log(`Field ${e.field} emptied. ${e.memory}`, "story");
+    toast(`Field ${e.field} emptied (+${C.fmt(e.souls)} souls)`);
+    greyNote(`Under the fog of field ${e.field}: ${e.memory}`);
+  } else if (e.type === "daily") {
     toast(`Rite complete: ${C.DAILY_BY_ID[e.id].text} (+${C.fmt(e.souls)} souls)`);
   } else if (e.type === "dailyall") {
     toast(`All Daily Rites complete (+${C.fmt(e.souls)} souls)`);
@@ -2550,8 +2661,113 @@ function catchSpirit() {
 }
 // Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !greyOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
+
+// ------------------------------------------------------------ Empty the Grey (second mode)
+let greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
+const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
+function greyNote(text) {
+  const n = $("greyNote"); n.textContent = text; n.hidden = false;
+  clearTimeout(greyNoteTimer); greyNoteTimer = setTimeout(() => { n.hidden = true; }, 6000);
+}
+// What lies under the fog: a different quiet ruin for every field.
+function greyScenery(field) {
+  const c = document.createElement("canvas"); c.width = GW * CELL; c.height = GH * CELL;
+  const x = c.getContext("2d"); let seed = field * 7919;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const hue = (250 + field * 37) % 360;
+  x.fillStyle = `hsl(${hue},30%,13%)`; x.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 160; i++) { x.fillStyle = `hsla(${hue},25%,${18 + rnd() * 14}%,.6)`; x.fillRect(rnd() * c.width, rnd() * c.height, 2 + rnd() * 5, 2); }
+  for (let i = 0; i < 24; i++) {
+    const px = rnd() * (c.width - 30), py = 20 + rnd() * (c.height - 50), kind = Math.floor(rnd() * 4);
+    x.fillStyle = `hsl(${hue},12%,${30 + rnd() * 18}%)`;
+    if (kind === 0) { x.fillRect(px, py + 8, 16, 20); x.beginPath(); x.arc(px + 8, py + 8, 8, Math.PI, 0); x.fill(); }          // headstone
+    else if (kind === 1) { x.fillRect(px + 6, py, 4, 28); x.fillRect(px, py + 7, 16, 4); }                                       // cross
+    else if (kind === 2) { x.fillRect(px, py, 9, 30); x.fillRect(px - 3, py + 30, 15, 4); x.fillRect(px - 2, py - 3, 13, 4); }  // broken column
+    else { x.fillStyle = "#e8c16a"; x.fillRect(px + 6, py + 6, 4, 9); x.beginPath(); x.arc(px + 8, py + 4, 3, 0, 7); x.fill(); } // candle
+  }
+  return c;
+}
+function greyDraw(ts) {
+  if (!greyOpen) return;
+  const g = C.greyState(S), x = $("greyCanvas").getContext("2d");
+  if (greyBackField !== g.field) { greyBack = greyScenery(g.field); greyBackField = g.field; }
+  if (!greyBlob) {
+    greyBlob = document.createElement("canvas"); greyBlob.width = greyBlob.height = CELL * 2;
+    const b = greyBlob.getContext("2d"), gr = b.createRadialGradient(CELL, CELL, 0, CELL, CELL, CELL);
+    gr.addColorStop(0, "rgba(176,168,192,1)"); gr.addColorStop(.6, "rgba(150,142,168,.85)"); gr.addColorStop(1, "rgba(130,122,150,0)");
+    b.fillStyle = gr; b.fillRect(0, 0, CELL * 2, CELL * 2);
+  }
+  const still = lowMotion(), t = still ? 0 : ts / 900, max = C.greyDepth(g.field);
+  x.globalAlpha = 1; x.drawImage(greyBack, 0, 0);
+  for (let i = 0; i < C.GREY_N; i++) {
+    const d = +g.cells[i]; if (!d) continue;
+    const cx = (i % GW) * CELL, cy = Math.floor(i / GW) * CELL;
+    x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2);
+    if (i % 7 === 0) { x.globalAlpha = .9; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(cx + 10 + Math.sin(t * 1.7 + i) * 5, cy + 10 + Math.cos(t + i) * 5, 2.2, 0, 7); x.fill(); }
+  }
+  // the scythe's reach
+  const r = [1, 1.5, 2.3, 3][g.reach] * CELL;
+  x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc((greyCursor % GW) * CELL + 10, Math.floor(greyCursor / GW) * CELL + 10, r, 0, 7); x.stroke();
+  x.globalAlpha = 1;
+  greyRaf = requestAnimationFrame(greyDraw);
+}
+function greyHud() {
+  if (!greyOpen) return;
+  const g = C.greyState(S);
+  $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
+  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash · ${C.fmt(S.souls)} souls` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
+  for (const id of ["reach", "lantern"]) {
+    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]], btn = $("grey-" + id);
+    btn.textContent = cost == null ? `${up.name} (max)` : `${up.name} ${g[id]}/${up.costs.length} · ${cost} ash`;
+    btn.disabled = cost == null || g.ash < cost;
+  }
+}
+function greyStroke(p) {
+  greyCursor = p;
+  if (P.online) { if (greyQueue.length < 90) greyQueue.push(p); C.sweep(S, [p], Date.now()); }
+  else { C.sweep(S, [p], Date.now()); drain(); }
+  greyHud();
+}
+function greyPointer(e) {
+  const c = $("greyCanvas"), r = c.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const cx = Math.max(0, Math.min(GW - 1, Math.floor((e.clientX - r.left) / r.width * GW))), cy = Math.max(0, Math.min(GH - 1, Math.floor((e.clientY - r.top) / r.height * GH)));
+  const p = cy * GW + cx;
+  if (p !== greyLast) { greyLast = p; greyStroke(p); }
+}
+function openGrey() {
+  C.greyState(S); greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
+  $("greyMode").hidden = false; document.body.style.overflow = "hidden";
+  greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
+}
+function closeGrey() {
+  greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; document.body.style.overflow = ""; save(); $("greyOpen").focus();
+}
+async function flushSweep() {
+  if (!P.online || !greyQueue.length || inflight) return;
+  const pts = greyQueue.splice(0, C.GREY_MAX_PTS);
+  await sendAction({ a:"sweep", pts });
+}
+$("greyOpen").addEventListener("click", openGrey);
+$("greyClose").addEventListener("click", closeGrey);
+$("greyCanvas").addEventListener("pointerdown", e => { e.preventDefault(); greyLast = -1; try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ } greyPointer(e); });
+$("greyCanvas").addEventListener("pointermove", e => { if (e.buttons) greyPointer(e); });
+$("greyCanvas").addEventListener("keydown", e => {
+  const move = { ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1] }[e.key];
+  if (!move && e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  const x = Math.max(0, Math.min(GW - 1, greyCursor % GW + (move ? move[0] : 0))), y = Math.max(0, Math.min(GH - 1, Math.floor(greyCursor / GW) + (move ? move[1] : 0)));
+  greyStroke(y * GW + x);
+});
+["reach", "lantern"].forEach(id => $("grey-" + id).addEventListener("click", () => {
+  if (P.online) sendAction({ a:"greyup", id }, greyHud);
+  else if (C.greyBuy(S, id)) { save(); greyHud(); }
+}));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
+setInterval(greyHud, 300);
+setInterval(flushSweep, 400);
 
 // ------------------------------------------------------------ main loops
 let lastMs = Date.now();

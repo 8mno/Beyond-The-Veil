@@ -95,6 +95,8 @@ const ACH = [
   { id:"a_wisp",    name:"Wisp Cloud",        desc:"Own 50 Wandering Wisps",        check:S => (S.owned.wisp || 0) >= 50 },
   { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
   { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
+  { id:"a_combo",   name:"Unbroken Rhythm",   desc:"Reach full momentum",             check:S => S.stats.bestCombo >= 100 },
+  { id:"a_hollow",  name:"Warden's Wrath",    desc:"Strike down 10 Hollow raiders",   check:S => S.stats.repelled >= 10 },
   { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
   { id:"a_c3",      name:"Tide Turner",       desc:"Begin Cycle III",               check:S => S.cycle >= 3 },
   { id:"a_c4",      name:"Court Summoned",    desc:"Begin Cycle IV",                check:S => S.cycle >= 4 },
@@ -135,6 +137,7 @@ const VOWS = [
   { id:"buy_b",    kind:"buy",    n:90,  min:2, text:"Raise 90 harvesters" },
   { id:"relic_a",  kind:"relic",  n:4,   min:2, text:"Claim 4 relics" },
   { id:"spirit_a", kind:"spirit", n:3,   min:2, text:"Catch 3 wandering spirits" },
+  { id:"hollow_a", kind:"hollow", n:2,   min:2, text:"Strike down 2 Hollow raiders" },
   { id:"ritual_a", kind:"ritual", n:4,   min:3, text:"Perform 4 rituals" },
 ];
 const VOW_BY_ID = {}; VOWS.forEach(v => VOW_BY_ID[v.id] = v);
@@ -178,9 +181,10 @@ function newState() {
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
     edict:null, edictOffer:null, vows:null,
+    combo:0, lastReap:0, hollow:null, nextHollow:0,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
-    stats:{ ascensions:0, spirits:0, play:0 },
+    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0 },
     skipStory:false,
     world:W.newWorld(),
     lastSave:Date.now(),
@@ -195,13 +199,17 @@ function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
   const S = Object.assign(newState(), d);
   S.v = SAVE_VERSION;
-  S.stats = Object.assign({ ascensions:0, spirits:0, play:0 }, d.stats);
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
   S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
   S.edict = EDICT_BY_ID[d.edict] ? d.edict : null;
   S.edictOffer = Array.isArray(d.edictOffer) && !S.edict ? d.edictOffer.filter(id => EDICT_BY_ID[id]).slice(0, 3) : null;
   if (S.edictOffer && !S.edictOffer.length) S.edictOffer = null;
+  S.combo = Math.max(0, Math.min(COMBO_MAX + 1, Math.floor(+d.combo || 0)));
+  S.lastReap = +d.lastReap || 0; S.nextHollow = +d.nextHollow || 0;
+  const h = d.hollow;
+  S.hollow = h && h.hp > 0 && h.until > 0 ? { x:+h.x || 50, y:+h.y || 40, hp:Math.min(99, +h.hp), max:Math.min(99, +h.max || +h.hp), until:+h.until } : null;
   S.vows = null;
   if (d.vows && Array.isArray(d.vows.list) && S.cycle >= 2) {
     const list = d.vows.list.filter(e => e && VOW_BY_ID[e.id]).slice(0, 3).map(e => ({ id:e.id, p:Math.max(0, Math.min(VOW_BY_ID[e.id].n, +e.p || 0)), done:(+e.p || 0) >= VOW_BY_ID[e.id].n }));
@@ -258,7 +266,10 @@ function spsBase(S) {
   for (const g of GENS) { const n = S.owned[g.id] || 0; if (n) t += g.sps * n * genMult(S, g); }
   return t * globalMult(S) * edictMult(S, "sps");
 }
-function sps(S, now) { return spsBase(S) * buffMult(S, "sps", now == null ? Date.now() : now); }
+function sps(S, now) {
+  now = now == null ? Date.now() : now;
+  return spsBase(S) * buffMult(S, "sps", now) * (S.hollow && S.hollow.until > now ? HOLLOW_DRAIN : 1);
+}
 function clickPower(S, now) {
   now = now == null ? Date.now() : now;
   const base = (1 + S.clickLevel) * Math.pow(1.5, memLevel(S, "grip")) * relicMult(S, r => r.click)
@@ -319,8 +330,16 @@ function buyMemory(S, id) {
 }
 
 // ---------------------------------------------------------------- active play
+// Momentum: reaping again within COMBO_WINDOW builds a bonus, up to double. Stopping only resets the bonus.
+const COMBO_WINDOW = 2000, COMBO_MAX = 100;
+const comboAt = (S, now) => now - S.lastReap <= COMBO_WINDOW ? S.combo : 0;
+const comboMult = n => 1 + Math.min(n, COMBO_MAX) / 100;
 function reap(S, now) {
-  const p = clickPower(S, now);
+  now = now == null ? Date.now() : now;
+  const n = comboAt(S, now);
+  const p = clickPower(S, now) * comboMult(n);
+  S.combo = Math.min(COMBO_MAX + 1, n + 1); S.lastReap = now;
+  if (S.combo > S.stats.bestCombo) S.stats.bestCombo = S.combo;
   addSouls(S, p); S.clicks++;
   vowTick(S, "reap");
   return p;
@@ -361,6 +380,31 @@ function catchSpirit(S, now) {
   return res;
 }
 
+// Hollow raiders: they slow passive income while they linger. Striking them down pays; ignoring them costs nothing lasting.
+const HOLLOW_DRAIN = 0.75, HOLLOW_STAY = 25000, HOLLOW_FROM = 2000;
+const hollowInterval = () => (100 + Math.random() * 140) * 1000;
+function tickHollow(S, now) {
+  if (S.lifetime < HOLLOW_FROM) return;
+  if (S.hollow && now > S.hollow.until) { S.hollow = null; S.nextHollow = now + hollowInterval(); }
+  if (!S.hollow) {
+    if (!S.nextHollow) S.nextHollow = now + hollowInterval();
+    else if (now >= S.nextHollow) {
+      const hp = 10 + 2 * S.cycle;
+      S.hollow = { x:10 + Math.random() * 74, y:16 + Math.random() * 44, hp, max:hp, until:now + HOLLOW_STAY };
+    }
+  }
+}
+function strikeHollow(S, now) {
+  const h = S.hollow;
+  if (!h || h.until <= now) return null;
+  if (--h.hp > 0) return { hp:h.hp };
+  S.hollow = null; S.nextHollow = now + hollowInterval(); S.stats.repelled++;
+  const souls = Math.max(spsBase(S) * 180, clickPower(S, now) * 60);
+  addSouls(S, souls); vowTick(S, "hollow");
+  emit(S, { type:"repelled", souls });
+  return { hp:0, souls };
+}
+
 function autoBuy(S) {
   let bought = 0;
   while (bought < 10) {
@@ -387,6 +431,7 @@ function resetRun(S) {
   S.souls = startSouls(S); S.run = 0; S.clickLevel = 0;
   S.owned = {}; S.relics = {}; S.buffs = []; S.rituals = {};
   S.spirit = null; S.nextSpirit = 0;
+  S.combo = 0; S.lastReap = 0; S.hollow = null; S.nextHollow = 0;
 }
 function ascend(S) {
   if (!canAscend(S)) return null;
@@ -410,7 +455,7 @@ function newGamePlus(S) {
   const N = newState();
   N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
   N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
-  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play };
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo };
   N.lifetime = S.lifetime; N.clicks = S.clicks;
   N.world = S.world;
   return N;
@@ -441,6 +486,7 @@ function tick(S, dt, now) {
   if (S.buffs.length) S.buffs = S.buffs.filter(b => b.until > now);
   addSouls(S, sps(S, now) * dt);
   tickSpirit(S, now);
+  tickHollow(S, now);
   if (unlocked(S, "automation") && S.autoOn) {
     S._auto = (S._auto || 0) + dt;
     const every = 6 - 1.5 * memLevel(S, "servant2");
@@ -483,7 +529,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  reap, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };

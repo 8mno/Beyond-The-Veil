@@ -49,8 +49,10 @@
         <div class="scene-label" aria-hidden="true"><span>THE BETWEEN</span><i></i><span>WANDERER'S FIELD</span></div>
         <canvas id="field" width="768" height="432" role="img" aria-label="A spectral field watched over by the Warden. Decorative."></canvas>
         <button id="spirit" hidden aria-label="Catch the wandering spirit"></button>
+        <button id="hollow" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-h-ghoul"/></svg><b id="hollowHp"></b></button>
       </div>
       <button id="reap" class="primary-action" aria-describedby="reapHint"><svg class="icon action-icon" aria-hidden="true"><use href="#i-soul"/></svg><span class="reap-copy"><span class="reap-title">Reap the Lost</span><small id="reapHint">GATHER THE LOST <span id="reapGain"></span></small></span></button>
+      <div id="combo" class="combo" hidden><span id="comboText"></span><div class="bar"><i id="comboFill"></i></div></div>
       <div class="progress-block">
         <div class="progress-meta"><span id="debtLabel" class="progress-title"></span><span id="debtPct" class="progress-pct"></span></div>
         <div class="bar" id="debtBar" role="progressbar" aria-labelledby="debtLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="debtFill"></i></div>

@@ -96,6 +96,7 @@ const ACH = [
   { id:"a_full",    name:"Full Procession",   desc:"Own 10 of every available reaper", check:S => GENS.filter(g => g.minCycle <= S.cycle).every(g => (S.owned[g.id] || 0) >= 10) },
   { id:"a_spirit",  name:"Spirit Whisperer",  desc:"Catch 10 wandering spirits",    check:S => S.stats.spirits >= 10 },
   { id:"a_combo",   name:"Unbroken Rhythm",   desc:"Reach full momentum",             check:S => S.stats.bestCombo >= 100 },
+  { id:"a_grey",    name:"Clear Sight",       desc:"Empty 3 fields of the Grey",      check:S => S.stats.greyFields >= 3 },
   { id:"a_rites",   name:"Faithful Warden",   desc:"Complete all Daily Rites 3 times", check:S => S.stats.rites >= 3 },
   { id:"a_hollow",  name:"Warden's Wrath",    desc:"Strike down 10 Hollow raiders",   check:S => S.stats.repelled >= 10 },
   { id:"a_c2",      name:"Reborn",            desc:"Begin Cycle II",                check:S => S.cycle >= 2 },
@@ -211,10 +212,10 @@ function newState() {
     rituals:{}, buffs:[], spirit:null, nextSpirit:0,
     autoOn:false,
     edict:null, edictOffer:null, vows:null,
-    daily:null, combo:0, lastReap:0, hollow:null, nextHollow:0,
+    daily:null, grey:null, combo:0, lastReap:0, hollow:null, nextHollow:0,
     seen:{}, endings:{}, ngPlus:0, achievements:{},
     finale:{ ready:false, chosen:null },
-    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 },
+    stats:{ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 },
     skipStory:false,
     world:W.newWorld(),
     lastSave:Date.now(),
@@ -229,7 +230,7 @@ function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
   const S = Object.assign(newState(), d);
   S.v = SAVE_VERSION;
-  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0 }, d.stats);
+  S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
   S.buffs = Array.isArray(d.buffs) ? d.buffs : [];
@@ -240,6 +241,13 @@ function deserialize(str) {
   S.lastReap = +d.lastReap || 0; S.nextHollow = +d.nextHollow || 0;
   const h = d.hollow;
   S.hollow = h && h.hp > 0 && h.until > 0 ? { x:+h.x || 50, y:+h.y || 40, hp:Math.min(99, +h.hp), max:Math.min(99, +h.max || +h.hp), until:+h.until } : null;
+  S.grey = null;
+  const q = d.grey;
+  if (q && q.field >= 1) {
+    const field = Math.min(9999, Math.floor(+q.field)), max = greyDepth(field), int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v || 0)));
+    const good = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max) && /[1-9]/.test(q.cells);
+    S.grey = { field, cells:good ? q.cells : greyNew(field), ash:int(q.ash, 1e9), reach:int(q.reach, GREY_UPGRADES.reach.costs.length), lantern:int(q.lantern, GREY_UPGRADES.lantern.costs.length), acc:Math.max(0, Math.min(1, +q.acc || 0)) };
+  }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
     const list = d.daily.list.filter(e => e && DAILY_BY_ID[e.id]).slice(0, 3).map(e => { const max = DAILY_BY_ID[e.id].n, p = Math.max(0, Math.min(max, Math.floor(+e.p || 0))); return { id:e.id, p, done:p >= max }; });
@@ -440,6 +448,78 @@ function strikeHollow(S, now) {
   return { hp:0, souls };
 }
 
+// Empty the Grey: a second mode. A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
+const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
+const GREY_RADIUS = [1, 1.5, 2.3, 3];
+const GREY_UPGRADES = { reach:{ name:"Wider Scythe", costs:[150, 500, 1500] }, lantern:{ name:"Grave Lanterns", costs:[200, 400, 800, 1600, 3200] } };
+const GREY_MEMORIES = [
+  "A child's shoe, set neatly by a door that is gone.",
+  "Your own handwriting on a stone: 'I will come back for them.'",
+  "A bell with no tongue. You remember who took it.",
+  "Two cups on a table, one still waiting.",
+  "The first name you ever wrote in the ledger.",
+  "A road that leads home, if home had stayed.",
+  "Someone has been leaving flowers. Recently.",
+  "Under the last of the fog, your own shadow, sleeping.",
+];
+const greyDepth = field => 1 + Math.min(3, Math.floor((field - 1) / 2));
+const greyNew = field => String(greyDepth(field)).repeat(GREY_N);
+function greyState(S) { return S.grey || (S.grey = { field:1, cells:greyNew(1), ash:0, reach:0, lantern:0, acc:0 }); }
+function greyProgress(S) {
+  const g = greyState(S); let left = 0;
+  for (let i = 0; i < GREY_N; i++) left += +g.cells[i];
+  return 1 - left / (GREY_N * greyDepth(g.field));
+}
+// Lower the fog on the given cells by one layer each, pay for the ones that clear, and open the next field when none is left.
+function greyHit(S, idxs, now) {
+  const g = greyState(S), a = g.cells.split("");
+  let cleared = 0;
+  for (const i of idxs) if (a[i] > "0") { a[i] = String(a[i] - 1); if (a[i] === "0") cleared++; }
+  g.cells = a.join("");
+  if (cleared) { g.ash += cleared; addSouls(S, cleared * Math.max(clickPower(S, now) * 0.2, spsBase(S) * 0.05)); }
+  if (/^0+$/.test(g.cells)) {
+    const souls = Math.max(spsBase(S) * 120, clickPower(S, now) * 50), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
+    addSouls(S, souls); S.stats.greyFields++;
+    const done = g.field; g.field++; g.cells = greyNew(g.field);
+    emit(S, { type:"greyfield", field:done, souls, memory });
+  }
+  return cleared;
+}
+function greyBrush(reach, p) {
+  const r = GREY_RADIUS[reach], cx = p % GREY_W, cy = Math.floor(p / GREY_W), out = [], k = Math.ceil(r);
+  for (let y = Math.max(0, cy - k); y <= Math.min(GREY_H - 1, cy + k); y++)
+    for (let x = Math.max(0, cx - k); x <= Math.min(GREY_W - 1, cx + k); x++)
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) out.push(y * GREY_W + x);
+  return out;
+}
+function sweep(S, points, now) {
+  now = now == null ? Date.now() : now;
+  if (!Array.isArray(points)) return 0;
+  let cleared = 0;
+  for (const p of points.slice(0, GREY_MAX_PTS)) {
+    if (!Number.isInteger(p) || p < 0 || p >= GREY_N) continue;
+    const field = greyState(S).field;
+    cleared += greyHit(S, greyBrush(S.grey.reach, p), now);
+    if (S.grey.field !== field) break;           // a stroke never spills into the next field
+  }
+  return cleared;
+}
+function greyBuy(S, id) {
+  const u = GREY_UPGRADES[id]; if (!u || !Object.prototype.hasOwnProperty.call(GREY_UPGRADES, id)) return false;
+  const g = greyState(S), cost = u.costs[g[id]];
+  if (cost == null || g.ash < cost) return false;
+  g.ash -= cost; g[id]++; return true;
+}
+// Lanterns clear on their own, in a fixed scattered order so the browser and the server agree on which cell goes next.
+function tickGrey(S, dt, now) {
+  const g = S.grey; if (!g || !g.lantern) return;
+  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern);
+  while (g.acc >= 1) {
+    g.acc -= 1;
+    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], now); break; } }
+  }
+}
+
 function autoBuy(S) {
   let bought = 0;
   while (bought < 10) {
@@ -490,8 +570,8 @@ function newGamePlus(S) {
   const N = newState();
   N.endings = S.endings; N.achievements = S.achievements; N.seen = S.seen;
   N.ngPlus = S.ngPlus + 1; N.skipStory = S.skipStory;
-  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo, rites:S.stats.rites };
-  N.daily = S.daily;
+  N.stats = { ascensions:S.stats.ascensions, spirits:S.stats.spirits, play:S.stats.play, repelled:S.stats.repelled, bestCombo:S.stats.bestCombo, rites:S.stats.rites, greyFields:S.stats.greyFields };
+  N.daily = S.daily; N.grey = S.grey;
   N.lifetime = S.lifetime; N.clicks = S.clicks;
   N.world = S.world;
   return N;
@@ -524,6 +604,7 @@ function tick(S, dt, now) {
   tickSpirit(S, now);
   tickHollow(S, now);
   tickDaily(S, now);
+  tickGrey(S, dt, now);
   if (unlocked(S, "automation") && S.autoOn) {
     S._auto = (S._auto || 0) + dt;
     const every = 6 - 1.5 * memLevel(S, "servant2");
@@ -566,7 +647,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };

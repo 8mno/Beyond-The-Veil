@@ -106,7 +106,8 @@ function adopt(r) {
   if (!r.body || !r.body.state) return false;
   let st; try { st = C.deserialize(r.body.state); } catch (e) { return false; }
   for (let i = 0; i < reapsDuringFlight; i++) C.reap(st, Date.now());   // keep taps made while the request was in flight
-  reapsDuringFlight = 0; S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
+  reapsDuringFlight = 0; if (greyQueue.length) C.sweep(st, greyQueue, Date.now());
+  S = st; srvSpirit = S.spirit; srvHollow = S.hollow; lastHtml = "";
   (r.body.events || []).forEach(handle);
   return true;
 }
@@ -127,7 +128,7 @@ async function sendAction(body, onOk) {
   if (r.code === 401) return netError(r);
   if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
   adopt(r);
-  if (r.body.ok === false && r.body.error && body.a !== "reap" && body.a !== "strike") toast(ERR_TEXT[r.body.error] || "The server refused that.");
+  if (r.body.ok === false && r.body.error && body.a !== "reap" && body.a !== "strike" && body.a !== "sweep") toast(ERR_TEXT[r.body.error] || "The server refused that.");
   if (r.body.ok && onOk) onOk(r.body);
   renderTab(true); renderTop();
 }
@@ -138,7 +139,7 @@ async function flushReaps() {
   if (r && r.code !== 401 && r.code !== 429) adopt(r); else if (r && r.code === 401) netError(r);
 }
 async function syncState() {
-  if (!P.online || inflight || pendingReaps) return;
+  if (!P.online || inflight || pendingReaps || greyQueue.length) return;
   const r = await serverCall("GET", "/api/state");
   if (r && r.code === 401) return netError(r);
   if (r) { adopt(r); renderTab(false); }
@@ -408,7 +409,11 @@ function showEnding(id) {
   });
 }
 function handle(e) {
-  if (e.type === "daily") {
+  if (e.type === "greyfield") {
+    log(`Field ${e.field} emptied. ${e.memory}`, "story");
+    toast(`Field ${e.field} emptied (+${C.fmt(e.souls)} souls)`);
+    greyNote(`Under the fog of field ${e.field}: ${e.memory}`);
+  } else if (e.type === "daily") {
     toast(`Rite complete: ${C.DAILY_BY_ID[e.id].text} (+${C.fmt(e.souls)} souls)`);
   } else if (e.type === "dailyall") {
     toast(`All Daily Rites complete (+${C.fmt(e.souls)} souls)`);
@@ -1123,8 +1128,113 @@ function catchSpirit() {
 }
 // Space reaps only when nothing interactive has focus, so it never double-fires on a focused button.
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !modalOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
+  if (e.code === "Space" && !modalOpen && !greyOpen && !(e.target && e.target.closest && e.target.closest("button,a,input,textarea,select,[role=tab]"))) { e.preventDefault(); if (!e.repeat) reap(); }
 });
+
+// ------------------------------------------------------------ Empty the Grey (second mode)
+let greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
+const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
+function greyNote(text) {
+  const n = $("greyNote"); n.textContent = text; n.hidden = false;
+  clearTimeout(greyNoteTimer); greyNoteTimer = setTimeout(() => { n.hidden = true; }, 6000);
+}
+// What lies under the fog: a different quiet ruin for every field.
+function greyScenery(field) {
+  const c = document.createElement("canvas"); c.width = GW * CELL; c.height = GH * CELL;
+  const x = c.getContext("2d"); let seed = field * 7919;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const hue = (250 + field * 37) % 360;
+  x.fillStyle = `hsl(${hue},30%,13%)`; x.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 160; i++) { x.fillStyle = `hsla(${hue},25%,${18 + rnd() * 14}%,.6)`; x.fillRect(rnd() * c.width, rnd() * c.height, 2 + rnd() * 5, 2); }
+  for (let i = 0; i < 24; i++) {
+    const px = rnd() * (c.width - 30), py = 20 + rnd() * (c.height - 50), kind = Math.floor(rnd() * 4);
+    x.fillStyle = `hsl(${hue},12%,${30 + rnd() * 18}%)`;
+    if (kind === 0) { x.fillRect(px, py + 8, 16, 20); x.beginPath(); x.arc(px + 8, py + 8, 8, Math.PI, 0); x.fill(); }          // headstone
+    else if (kind === 1) { x.fillRect(px + 6, py, 4, 28); x.fillRect(px, py + 7, 16, 4); }                                       // cross
+    else if (kind === 2) { x.fillRect(px, py, 9, 30); x.fillRect(px - 3, py + 30, 15, 4); x.fillRect(px - 2, py - 3, 13, 4); }  // broken column
+    else { x.fillStyle = "#e8c16a"; x.fillRect(px + 6, py + 6, 4, 9); x.beginPath(); x.arc(px + 8, py + 4, 3, 0, 7); x.fill(); } // candle
+  }
+  return c;
+}
+function greyDraw(ts) {
+  if (!greyOpen) return;
+  const g = C.greyState(S), x = $("greyCanvas").getContext("2d");
+  if (greyBackField !== g.field) { greyBack = greyScenery(g.field); greyBackField = g.field; }
+  if (!greyBlob) {
+    greyBlob = document.createElement("canvas"); greyBlob.width = greyBlob.height = CELL * 2;
+    const b = greyBlob.getContext("2d"), gr = b.createRadialGradient(CELL, CELL, 0, CELL, CELL, CELL);
+    gr.addColorStop(0, "rgba(176,168,192,1)"); gr.addColorStop(.6, "rgba(150,142,168,.85)"); gr.addColorStop(1, "rgba(130,122,150,0)");
+    b.fillStyle = gr; b.fillRect(0, 0, CELL * 2, CELL * 2);
+  }
+  const still = lowMotion(), t = still ? 0 : ts / 900, max = C.greyDepth(g.field);
+  x.globalAlpha = 1; x.drawImage(greyBack, 0, 0);
+  for (let i = 0; i < C.GREY_N; i++) {
+    const d = +g.cells[i]; if (!d) continue;
+    const cx = (i % GW) * CELL, cy = Math.floor(i / GW) * CELL;
+    x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2);
+    if (i % 7 === 0) { x.globalAlpha = .9; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(cx + 10 + Math.sin(t * 1.7 + i) * 5, cy + 10 + Math.cos(t + i) * 5, 2.2, 0, 7); x.fill(); }
+  }
+  // the scythe's reach
+  const r = [1, 1.5, 2.3, 3][g.reach] * CELL;
+  x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc((greyCursor % GW) * CELL + 10, Math.floor(greyCursor / GW) * CELL + 10, r, 0, 7); x.stroke();
+  x.globalAlpha = 1;
+  greyRaf = requestAnimationFrame(greyDraw);
+}
+function greyHud() {
+  if (!greyOpen) return;
+  const g = C.greyState(S);
+  $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
+  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash · ${C.fmt(S.souls)} souls` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
+  for (const id of ["reach", "lantern"]) {
+    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]], btn = $("grey-" + id);
+    btn.textContent = cost == null ? `${up.name} (max)` : `${up.name} ${g[id]}/${up.costs.length} · ${cost} ash`;
+    btn.disabled = cost == null || g.ash < cost;
+  }
+}
+function greyStroke(p) {
+  greyCursor = p;
+  if (P.online) { if (greyQueue.length < 90) greyQueue.push(p); C.sweep(S, [p], Date.now()); }
+  else { C.sweep(S, [p], Date.now()); drain(); }
+  greyHud();
+}
+function greyPointer(e) {
+  const c = $("greyCanvas"), r = c.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const cx = Math.max(0, Math.min(GW - 1, Math.floor((e.clientX - r.left) / r.width * GW))), cy = Math.max(0, Math.min(GH - 1, Math.floor((e.clientY - r.top) / r.height * GH)));
+  const p = cy * GW + cx;
+  if (p !== greyLast) { greyLast = p; greyStroke(p); }
+}
+function openGrey() {
+  C.greyState(S); greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
+  $("greyMode").hidden = false; document.body.style.overflow = "hidden";
+  greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
+}
+function closeGrey() {
+  greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; document.body.style.overflow = ""; save(); $("greyOpen").focus();
+}
+async function flushSweep() {
+  if (!P.online || !greyQueue.length || inflight) return;
+  const pts = greyQueue.splice(0, C.GREY_MAX_PTS);
+  await sendAction({ a:"sweep", pts });
+}
+$("greyOpen").addEventListener("click", openGrey);
+$("greyClose").addEventListener("click", closeGrey);
+$("greyCanvas").addEventListener("pointerdown", e => { e.preventDefault(); greyLast = -1; try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ } greyPointer(e); });
+$("greyCanvas").addEventListener("pointermove", e => { if (e.buttons) greyPointer(e); });
+$("greyCanvas").addEventListener("keydown", e => {
+  const move = { ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1] }[e.key];
+  if (!move && e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  const x = Math.max(0, Math.min(GW - 1, greyCursor % GW + (move ? move[0] : 0))), y = Math.max(0, Math.min(GH - 1, Math.floor(greyCursor / GW) + (move ? move[1] : 0)));
+  greyStroke(y * GW + x);
+});
+["reach", "lantern"].forEach(id => $("grey-" + id).addEventListener("click", () => {
+  if (P.online) sendAction({ a:"greyup", id }, greyHud);
+  else if (C.greyBuy(S, id)) { save(); greyHud(); }
+}));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
+setInterval(greyHud, 300);
+setInterval(flushSweep, 400);
 
 // ------------------------------------------------------------ main loops
 let lastMs = Date.now();

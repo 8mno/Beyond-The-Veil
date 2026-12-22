@@ -13,7 +13,8 @@ srv.listen(0, "127.0.0.1", async () => {
     const cheatSave = (() => { const S = C.newState(); S.souls = 1e30; S.lifetime = 1e30; S.run = 1e30; return C.serialize(S); })();
     const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), { runScripts:"dangerously", pretendToBeVisual:true, url:"http://localhost/", virtualConsole:vc,
       beforeParse(w) {
-        w.localStorage.setItem(K, JSON.stringify({ server:base, token:reg.token, online:true }));
+        w.__VEIL_SERVER = base;
+        w.localStorage.setItem(K, JSON.stringify({ token:reg.token, online:true }));
         w.localStorage.setItem("soulHarvest_v2", cheatSave);      // a "cheated" offline save must have no effect online
         w.fetch = (u, o) => fetch(u, o);
         const noop = new Proxy(function () {}, { get: (t, k) => k === "canvas" ? {} : (k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop(){} }) : noop), apply: () => noop, set: () => true });

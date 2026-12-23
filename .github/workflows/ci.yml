@@ -29,3 +29,4 @@ jobs:
       - run: node test_grey.js
       - run: node test_title.js
       - run: node test_sound.js
+      - run: node test_recovery.js

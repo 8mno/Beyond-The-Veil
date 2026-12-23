@@ -24,14 +24,14 @@ function createServer(opts) {
 
   function persist(p) {
     const tmp = fileOf(p.id) + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ id:p.id, tokens:p.tokens, username:p.username || null, display:p.display || null, pw:p.pw || null, state:C.serialize(p.S), last:p.last }));
+    fs.writeFileSync(tmp, JSON.stringify({ id:p.id, tokens:p.tokens, username:p.username || null, display:p.display || null, pw:p.pw || null, rec:p.rec || null, state:C.serialize(p.S), last:p.last }));
     fs.renameSync(tmp, fileOf(p.id));
   }
   function load(id) {
     if (players.has(id)) return players.get(id);
     if (!/^[a-f0-9]{16}$/.test(id) || !fs.existsSync(fileOf(id))) return null;
     const d = JSON.parse(fs.readFileSync(fileOf(id), "utf8"));
-    const p = { id, tokens:d.tokens || [d.tokenHash], username:d.username || null, display:d.display || null, pw:d.pw || null, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
+    const p = { id, tokens:d.tokens || [d.tokenHash], username:d.username || null, display:d.display || null, pw:d.pw || null, rec:d.rec || null, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
     players.set(id, p); return p;
   }
   function countAccounts() { return fs.readdirSync(dataDir).filter(f => f.endsWith(".json")).length; }
@@ -62,6 +62,14 @@ function createServer(opts) {
     if (p.username) return "already_has_account";
     p.username = key; p.display = username; p.pw = hashPw(password); names.set(key, p.id); return null;
   }
+  // Recovery codes stand in for email: shown once, stored only as a hash, replaced after every use.
+  const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";           // 32 letters, none that look alike
+  const normCode = c => String(c).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  function newCode(p) {
+    const raw = Array.from(crypto.randomBytes(20), b => CODE_ABC[b & 31]).join("");   // 100 bits
+    p.rec = hash(raw); return raw.match(/.{5}/g).join("-");
+  }
+  const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
   const fails = new Map();   // login failure log: "u:name" and "ip:addr" -> timestamps
   function tooManyFails(key, now, max) { const l = (fails.get(key) || []).filter(t => now - t < 15 * 60e3); fails.set(key, l); return l.length >= max; }
   function addFail(key, now) { const l = fails.get(key) || []; l.push(now); fails.set(key, l); }
@@ -208,8 +216,8 @@ function createServer(opts) {
         const p = { id, tokens:[], username:null, display:null, pw:null, S, last:now, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:now };
         const e = claimName(p, body.username, body.password); if (e) return send(res, e === "username_taken" ? 409 : 400, { ok:false, error:e });
         log.push(now); registerLog.set(ip, log);
-        const token = newSession(p); players.set(id, p); persist(p); boardCache.at = 0;
-        send(res, 200, { ok:true, id, token, username:p.display, state:C.serialize(S), serverTime:now });
+        const token = newSession(p), recovery = newCode(p); players.set(id, p); persist(p); boardCache.at = 0;
+        send(res, 200, { ok:true, id, token, recovery, username:p.display, state:C.serialize(S), serverTime:now });
       });
     }
     if (req.method === "POST" && url === "/api/login") {
@@ -225,12 +233,38 @@ function createServer(opts) {
         send(res, 200, Object.assign(snapshot(p), { token, id:p.id, username:p.display }));
       });
     }
+    if (req.method === "POST" && url === "/api/recover") {          // forgotten password: name + recovery code + new password
+      return readBody(req, (err, body) => {
+        if (err || !body || typeof body.username !== "string" || typeof body.code !== "string") return send(res, 400, { ok:false, error:"bad_json" });
+        const key = body.username.toLowerCase().slice(0, 16), ip = ipOf(req);
+        if (tooManyFails("r:" + key, now, 5) || tooManyFails("ip:" + ip, now, 20)) return send(res, 429, { ok:false, error:"rate_limited" });
+        const bad = checkCreds(body.username, body.password); if (bad) return send(res, 400, { ok:false, error:bad });
+        const id = names.get(key), p = id ? load(id) : null;
+        const good = sameHash(hash(normCode(body.code).slice(0, 40)), p && p.rec ? p.rec : hash("no such code"));
+        if (!p || !p.rec || !good) { addFail("r:" + key, now); addFail("ip:" + ip, now); return send(res, 401, { ok:false, error:"invalid_code" }); }
+        fails.delete("r:" + key); fails.delete("u:" + key);
+        p.pw = hashPw(body.password); p.tokens = [];                 // every other device is signed out
+        const token = newSession(p), recovery = newCode(p); advance(p, now); persist(p);
+        send(res, 200, Object.assign(snapshot(p), { token, recovery, id:p.id, username:p.display }));
+      });
+    }
+    if (req.method === "POST" && url === "/api/recovery-code") {     // signed in: get a fresh code (needs the password)
+      const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
+      return readBody(req, (err, body) => {
+        if (err || !body || typeof body.password !== "string") return send(res, 400, { ok:false, error:"bad_json" });
+        if (!p.username) return send(res, 400, { ok:false, error:"no_account" });
+        const key = "u:" + p.username;
+        if (tooManyFails(key, now, 5)) return send(res, 429, { ok:false, error:"rate_limited" });
+        if (!checkPw(body.password.slice(0, 72), p.pw)) { addFail(key, now); return send(res, 403, { ok:false, error:"invalid_login" }); }
+        const recovery = newCode(p); persist(p); send(res, 200, { ok:true, recovery });
+      });
+    }
     if (req.method === "POST" && url === "/api/account") {
       const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
       return readBody(req, (err, body) => {
         if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });
         const e = claimName(p, body.username, body.password); if (e) return send(res, e === "username_taken" ? 409 : 400, { ok:false, error:e });
-        persist(p); boardCache.at = 0; send(res, 200, { ok:true, username:p.display });
+        const recovery = newCode(p); persist(p); boardCache.at = 0; send(res, 200, { ok:true, username:p.display, recovery });
       });
     }
     if (req.method === "POST" && url === "/api/logout") {

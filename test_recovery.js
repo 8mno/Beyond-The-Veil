@@ -1,0 +1,33 @@
+// Recovery codes.
+const fs = require("fs"), os = require("os"), path = require("path");
+const { createServer } = require("./server/server.js");
+let n = 0; const ok = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } n++; };
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rec-"));
+  let now = 1e12;
+  const srv = createServer({ dataDir:dir, clock:() => now });
+  await new Promise(r => srv.listen(0, "127.0.0.1", r));
+  const base = "http://127.0.0.1:" + srv.address().port;
+  const post = async (url, body, token) => { const r = await fetch(base + url, { method:"POST", headers:Object.assign({ "Content-Type":"application/json" }, token ? { Authorization:"Bearer " + token } : {}), body:JSON.stringify(body || {}) }); return Object.assign({ status:r.status }, await r.json()); };
+  const get = async (url, token) => (await fetch(base + url, { headers:{ Authorization:"Bearer " + token } })).status;
+  const su = await post("/api/signup", { username:"Forgetful", password:"first password" });
+  ok(/^([A-Z2-9]{5}-){3}[A-Z2-9]{5}$/.test(su.recovery), "sign-up hands out a code");
+  const file = fs.readFileSync(path.join(dir, su.id + ".json"), "utf8");
+  ok(!file.includes(su.recovery) && !file.includes(su.recovery.replace(/-/g, "")), "only a hash is stored");
+  ok((await post("/api/recover", { username:"forgetful", code:"AAAAA-AAAAA-AAAAA-AAAAA", password:"second password" })).error === "invalid_code", "wrong code refused");
+  ok((await post("/api/recover", { username:"nobody_here", code:su.recovery, password:"second password" })).error === "invalid_code", "unknown name looks the same");
+  ok((await post("/api/recover", { username:"Forgetful", code:su.recovery, password:"short" })).error === "bad_password", "new password rules apply");
+  const rc = await post("/api/recover", { username:"forgetful", code:su.recovery.toLowerCase().replace(/-/g, " "), password:"second password" });
+  ok(rc.ok && rc.token && rc.recovery && rc.recovery !== su.recovery, "right code resets, typed loosely");
+  ok(await get("/api/state", su.token) === 401 && await get("/api/state", rc.token) === 200, "old sessions are signed out");
+  ok((await post("/api/login", { username:"Forgetful", password:"first password" })).status === 401, "old password is dead");
+  ok((await post("/api/login", { username:"Forgetful", password:"second password" })).ok, "new password works");
+  ok((await post("/api/recover", { username:"Forgetful", code:su.recovery, password:"third password" })).status === 401, "a code works once");
+  ok((await post("/api/recovery-code", { password:"wrong password" }, rc.token)).status === 403, "a new code needs the password");
+  const nc = await post("/api/recovery-code", { password:"second password" }, rc.token);
+  ok(nc.ok && (await post("/api/recover", { username:"Forgetful", code:rc.recovery, password:"third password" })).status === 401, "replacing a code retires the old one");
+  for (let i = 0; i < 6; i++) await post("/api/recover", { username:"Forgetful", code:"BBBBB", password:"third password" });
+  ok((await post("/api/recover", { username:"Forgetful", code:nc.recovery, password:"third password" })).status === 429, "guessing is rate limited");
+  now += 16 * 60e3; ok((await post("/api/recover", { username:"Forgetful", code:nc.recovery, password:"third password" })).ok, "and recovers later");
+  console.log(n + " recovery checks passed"); srv.close(); process.exit(0);
+})().catch(e => { console.error("FAIL:", e); process.exit(1); });

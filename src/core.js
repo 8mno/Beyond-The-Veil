@@ -244,8 +244,12 @@ function deserialize(str) {
   const q = d.grey;
   if (q && q.field >= 1) {
     const field = Math.min(9999, Math.floor(+q.field)), max = greyDepth(field), int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v || 0)));
-    const good = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max) && /[1-9]/.test(q.cells);
-    S.grey = { field, cells:good ? q.cells : greyNew(field), ash:int(q.ash, 1e9), reach:int(q.reach, GREY_UPGRADES.reach.costs.length), lantern:int(q.lantern, GREY_UPGRADES.lantern.costs.length), acc:Math.max(0, Math.min(1, +q.acc || 0)) };
+    let cells = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max)
+      ? Array.from(q.cells, (ch, i) => greyInside(field, i) ? ch : "0").join("") : greyNew(field);
+    if (!/[1-9]/.test(cells)) cells = greyNew(field);
+    const found = {}; GREY_FINDS.forEach(f => { const n = int(q.found && q.found[f.id], 1e6); if (n) found[f.id] = n; });
+    S.grey = { field, cells, ash:int(q.ash, 1e9), acc:Math.max(0, Math.min(1, +q.acc || 0)), frac:Math.max(0, Math.min(0.999, +q.frac || 0)), cleared:int(q.cleared, 1e9), found };
+    Object.keys(GREY_UPGRADES).forEach(id => { S.grey[id] = int(q[id], GREY_UPGRADES[id].costs.length); });
   }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
@@ -452,7 +456,57 @@ function strikeHollow(S, now) {
 // A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
 const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
 const GREY_RADIUS = [1, 1.5, 2.3, 3];
-const GREY_UPGRADES = { reach:{ name:"Wider Scythe", costs:[150, 500, 1500] }, lantern:{ name:"Grave Lanterns", costs:[200, 400, 800, 1600, 3200] } };
+const GREY_UPGRADES = {
+  reach:  { name:"Wider Scythe",   desc:"A bigger sweep",                    costs:[150, 500, 1500] },
+  power:  { name:"Keen Edge",      desc:"Cuts one more layer of fog",        costs:[700, 2500] },
+  lantern:{ name:"Grave Lanterns", desc:"Clear cells on their own",          costs:[200, 400, 800, 1600, 3200] },
+  wick:   { name:"Bright Wicks",   desc:"Lanterns work 30% faster",          costs:[500, 1000, 2000] },
+  sifter: { name:"Ash Sifter",     desc:"+25% ash from cleared fog",         costs:[300, 900, 2000, 4000] },
+  spade:  { name:"Grave Spade",    desc:"Buried things give 50% more ash",   costs:[250, 700, 1800] },
+  seer:   { name:"Seer's Eye",     desc:"Buried things glint through fog",   costs:[600] },
+};
+const GREY_FINDS = [
+  { id:"ring",   name:"Widow's Ring",   ash:40,  weight:30 },
+  { id:"locket", name:"Silver Locket",  ash:50,  weight:25 },
+  { id:"bell",   name:"Tongueless Bell",ash:70,  weight:20 },
+  { id:"letter", name:"Sealed Letter",  ash:90,  weight:17 },
+  { id:"crown",  name:"Ashen Crown",    ash:250, weight:8 },
+];
+const GREY_SHAPE_NAMES = ["Open Field", "The Basin", "Crossroads", "Pillar Hall", "The Eye"];
+const greyShape = field => (field - 1) % GREY_SHAPE_NAMES.length;
+function greyInside(field, i) {
+  const x = i % GREY_W, y = Math.floor(i / GREY_W), dx = x - (GREY_W - 1) / 2, dy = y - (GREY_H - 1) / 2;
+  switch (greyShape(field)) {
+    case 1: return (dx / 9.2) * (dx / 9.2) + (dy / 12.2) * (dy / 12.2) <= 1;
+    case 2: return (x >= 4 && x <= 13) || (y >= 7 && y <= 16);
+    case 3: return !((x % 6 === 2 || x % 6 === 3) && (y % 6 === 2 || y % 6 === 3));
+    case 4: return Math.abs(dx) / 10.5 + Math.abs(dy) / 14 <= 1;
+    default: return true;
+  }
+}
+const greyCellCount = field => { let n = 0; for (let i = 0; i < GREY_N; i++) if (greyInside(field, i)) n++; return n; };
+// Where things are buried follows from the field number alone, so the browser and the server always agree.
+function greyBuried(field) {
+  let seed = (field * 48271 + 12345) % 2147483647;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  rnd(); rnd();
+  const total = GREY_FINDS.reduce((a, f) => a + f.weight, 0), out = {};
+  let n = 0;
+  while (n < 5) {
+    const i = Math.floor(rnd() * GREY_N);
+    if (out[i] || !greyInside(field, i)) continue;
+    let r = rnd() * total; out[i] = GREY_FINDS.find(f => (r -= f.weight) < 0) || GREY_FINDS[0]; n++;
+  }
+  return out;
+}
+const GREY_TROPHIES = [
+  { name:"First Light",   desc:"Empty a field",            check:g => g.field > 1 },
+  { name:"Gravedigger",   desc:"Dig up 10 buried things",  check:g => Object.values(g.found).reduce((a, b) => a + b, 0) >= 10 },
+  { name:"Every Keepsake",desc:"Find all five keepsakes",  check:g => GREY_FINDS.every(f => g.found[f.id]) },
+  { name:"Deep Walker",   desc:"Reach field 5",            check:g => g.field >= 5 },
+  { name:"Fogbreaker",    desc:"Clear 5,000 cells",        check:g => g.cleared >= 5000 },
+  { name:"Fully Armed",   desc:"Buy every upgrade",        check:g => Object.keys(GREY_UPGRADES).every(id => g[id] >= GREY_UPGRADES[id].costs.length) },
+];
 const GREY_MEMORIES = [
   "A child's shoe, set neatly by a door that is gone.",
   "Your own handwriting on a stone: 'I will come back for them.'",
@@ -464,20 +518,30 @@ const GREY_MEMORIES = [
   "Under the last of the fog, your own shadow, sleeping.",
 ];
 const greyDepth = field => 1 + Math.min(3, Math.floor((field - 1) / 2));
-const greyNew = field => String(greyDepth(field)).repeat(GREY_N);
-function greyState(S) { return S.grey || (S.grey = { field:1, cells:greyNew(1), ash:0, reach:0, lantern:0, acc:0 }); }
+const greyNew = field => Array.from({ length:GREY_N }, (_, i) => greyInside(field, i) ? greyDepth(field) : 0).join("");
+const greyBlank = () => Object.assign({ field:1, cells:greyNew(1), ash:0, acc:0, frac:0, cleared:0, found:{} }, ...Object.keys(GREY_UPGRADES).map(id => ({ [id]:0 })));
+function greyState(S) { return S.grey || (S.grey = greyBlank()); }
 function greyProgress(S) {
   const g = greyState(S); let left = 0;
   for (let i = 0; i < GREY_N; i++) left += +g.cells[i];
-  return 1 - left / (GREY_N * greyDepth(g.field));
+  return 1 - left / (greyCellCount(g.field) * greyDepth(g.field));
 }
 // Lower the fog on the given cells by one layer each, pay for the ones that clear, and open the next field when none is left.
-function greyHit(S, idxs, now) {
-  const g = greyState(S), a = g.cells.split("");
-  let cleared = 0;
-  for (const i of idxs) if (a[i] > "0") { a[i] = String(a[i] - 1); if (a[i] === "0") cleared++; }
+function greyHit(S, idxs, layers) {
+  const g = greyState(S), a = g.cells.split(""), done0 = [];
+  for (const i of idxs) if (a[i] > "0") { a[i] = String(Math.max(0, a[i] - layers)); if (a[i] === "0") done0.push(i); }
   g.cells = a.join("");
-  g.ash += cleared;
+  const cleared = done0.length;
+  g.cleared += cleared; g.frac += cleared * (1 + 0.25 * g.sifter);
+  const whole = Math.floor(g.frac + 1e-9); g.ash += whole; g.frac -= whole;
+  if (cleared) {
+    const buried = greyBuried(g.field);
+    for (const i of done0) if (buried[i]) {
+      const f = buried[i], ash = Math.round(f.ash * (1 + 0.5 * g.spade));
+      g.ash += ash; g.found[f.id] = (g.found[f.id] || 0) + 1;
+      emit(S, { type:"greyfind", id:f.id, ash });
+    }
+  }
   if (/^0+$/.test(g.cells)) {
     const ash = 100 * Math.min(10, g.field), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
     g.ash += ash; S.stats.greyFields++;
@@ -500,7 +564,7 @@ function sweep(S, points, now) {
   for (const p of points.slice(0, GREY_MAX_PTS)) {
     if (!Number.isInteger(p) || p < 0 || p >= GREY_N) continue;
     const field = greyState(S).field;
-    cleared += greyHit(S, greyBrush(S.grey.reach, p), now);
+    cleared += greyHit(S, greyBrush(S.grey.reach, p), 1 + S.grey.power);
     if (S.grey.field !== field) break;           // a stroke never spills into the next field
   }
   return cleared;
@@ -514,10 +578,10 @@ function greyBuy(S, id) {
 // Lanterns clear on their own, in a fixed scattered order so the browser and the server agree on which cell goes next.
 function tickGrey(S, dt, now) {
   const g = S.grey; if (!g || !g.lantern) return;
-  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern);
+  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern * (1 + 0.3 * g.wick));
   while (g.acc >= 1) {
     g.acc -= 1;
-    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], now); break; } }
+    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], 1); break; } }
   }
 }
 
@@ -648,7 +712,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, GREY_FINDS, GREY_TROPHIES, GREY_SHAPE_NAMES, greyShape, greyInside, greyBuried, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };

@@ -1808,7 +1808,7 @@ function serverUrl() {
   const o = (h === "localhost" || h === "127.0.0.1") && typeof window.__VEIL_SERVER === "string" ? window.__VEIL_SERVER : "";
   return (o || DEFAULT_SERVER).replace(/\/+$/, "");
 }
-const AUTH_ERR = { bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
+const AUTH_ERR = { invalid_code:"That name and recovery code do not match.", bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
 const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
   showModal({
@@ -1816,9 +1816,9 @@ function connectSheet() {
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
       `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
       `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` +
-      `<p class="sheet-line dim small">There is no email, so a forgotten password cannot be reset. Keep it safe.</p>`,
+      `<p class="sheet-line dim small">There is no email. When you create an account you get a recovery code: keep it, it is the only way back in if you forget your password.</p>`,
     buttons:[{ label:"Log in", cls:"primary plain", keep:true, fn:() => doConnect("login") }, { label:"Create account", cls:"plain", keep:true, fn:() => doConnect("signup") },
-      { label:"Play as guest (not ranked)", cls:"plain", keep:true, fn:() => doConnect("guest") }, { label:"Cancel", cls:"plain" }], esc:3, focus:0,
+      { label:"Play as guest (not ranked)", cls:"plain", keep:true, fn:() => doConnect("guest") }, { label:"Forgot password?", cls:"plain", fn:recoverSheet }, { label:"Cancel", cls:"plain" }], esc:4, focus:0,
   });
   setTimeout(() => { const i = $("accUser"); if (i) i.focus(); }, 0);
 }
@@ -1827,13 +1827,15 @@ async function doConnect(mode) {
   if (mode !== "guest" && (!user || !pass)) { toast("Enter a username and password."); return; }
   const prev = { token:P.token, username:P.username };
   const reuseGuest = mode === "guest" && P.token && !P.username;
+  let r0 = null;
   if (!reuseGuest) {
     const path = mode === "login" ? "/api/login" : mode === "signup" ? "/api/signup" : "/api/register";
     const r = await serverCall("POST", path, mode === "guest" ? undefined : { username:user, password:pass });
     if (!r || !r.body.ok) { Object.assign(P, prev); toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach that server."); return; }
-    P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user);
+    P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user); r0 = r;
   }
   P.online = true; saveP(); nextModal();
+  if (r0 && r0.body.recovery) codeSheet(r0.body.recovery);
   const st = await serverCall("GET", "/api/state");
   if (!st || !adopt(st)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
   board = null; resetWatch(); toast(P.username ? `Signed in as ${P.username}.` : "Connected as a guest."); renderTab(true); renderTop();
@@ -1855,6 +1857,44 @@ async function doClaim() {
   const r = await serverCall("POST", "/api/account", { username:user, password:pass });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
   P.username = r.body.username; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
+  if (r.body.recovery) codeSheet(r.body.recovery);
+}
+function codeSheet(code) {
+  showModal({
+    kicker:"Keep this safe", title:"Your recovery code",
+    html:`<p class="sheet-line">If you forget your password, this code and your username get you back in. It is shown <b>only now</b>. Write it down or save it somewhere private.</p><p class="sheet-line"><input id="recCode" readonly aria-label="Recovery code" value="${esc(code)}" style="${FIELD};text-align:center;letter-spacing:.08em"></p>`,
+    buttons:[{ label:"I have saved it", cls:"primary plain" },
+      { label:"Copy code", cls:"plain", keep:true, fn:() => { const i = $("recCode"), manual = () => toast("Select the code and copy it."); i.select(); if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(() => toast("Copied."), manual); else manual(); } }], esc:-1, focus:0,
+  });
+}
+function recoverSheet() {
+  showModal({
+    kicker:"Online mode", title:"Reset your password",
+    html:`<p class="sheet-line"><label for="recUser">Username</label><br><input id="recUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
+      `<p class="sheet-line"><label for="recIn">Recovery code</label><br><input id="recIn" autocomplete="off" maxlength="40" style="${FIELD}"></p>` +
+      `<p class="sheet-line"><label for="recPass">New password</label><br><input id="recPass" type="password" autocomplete="new-password" maxlength="72" style="${FIELD}"></p>`,
+    buttons:[{ label:"Reset password", cls:"primary plain", keep:true, fn:doRecover }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
+  });
+  setTimeout(() => { const i = $("recUser"); if (i) i.focus(); }, 0);
+}
+async function doRecover() {
+  const username = $("recUser").value.trim(), code = $("recIn").value.trim(), password = $("recPass").value;
+  if (!username || !code || !password) { toast("Fill in all three fields."); return; }
+  const r = await serverCall("POST", "/api/recover", { username, code, password });
+  if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
+  P.token = r.body.token; P.username = r.body.username; P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
+  adopt(r); board = null; resetWatch(); toast(`Password changed. Signed in as ${P.username}.`); renderTab(true); renderTop();
+}
+function newCodeSheet() {
+  showModal({
+    kicker:"Account", title:"New recovery code",
+    html:`<p class="sheet-line">Your old code will stop working.</p><p class="sheet-line"><label for="codePass">Your password</label><br><input id="codePass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>`,
+    buttons:[{ label:"Make a new code", cls:"primary plain", keep:true, fn:async () => {
+      const r = await serverCall("POST", "/api/recovery-code", { password:$("codePass").value });
+      if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
+      nextModal(); codeSheet(r.body.recovery);
+    } }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
+  });
 }
 async function doLogout() {
   await serverCall("POST", "/api/logout", {});
@@ -2189,6 +2229,7 @@ function act(el) {
     case "online": connectSheet(); break;
     case "claimname": claimSheet(); break;
     case "logout": doLogout(); return;
+    case "newcode": newCodeSheet(); break;
     case "gooffline": goOffline(); break;
     case "goonline": goOnline(); break;
   }
@@ -2487,6 +2528,7 @@ function menuHtml() {
   h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
   if (P.online && !P.username) h += card({ act:"claimname", icon:"crown", title:"Create an account", desc:"Pick a name to join the Rankings and log in from other devices. Your progress stays." });
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
+  if (P.online && P.username) h += card({ act:"newcode", icon:"lock", title:"New recovery code", desc:"For if you forget your password. Replaces the old one." });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
   else if (P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
   else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: the server keeps your progress. Log in or create an account, no address needed.", cost:"Connect" });

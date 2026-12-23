@@ -419,6 +419,9 @@ function showEnding(id) {
   });
 }
 function handle(e) {
+  if (e.type === "greyfind") {
+    const f = C.GREY_FINDS.find(x => x.id === e.id); sfx("find"); if (greyOpen) greyNote(`You dug up ${f.name} (+${e.ash} ash)`); return;
+  }
   const tune = { ach:"goal", vow:"goal", vowall:"clear", daily:"goal", dailyall:"clear", repelled:"repel", greyfield:"clear" }[e.type];
   if (tune) sfx(tune);
   if (e.type === "greyfield") {
@@ -454,7 +457,7 @@ function handle(e) {
 }
 // The two games keep their events apart: while the title screen or the Grey is up, the idle game's pop-ups wait.
 let held = [];
-function route(e) { if (e.type !== "greyfield" && menuOpen) held.push(e); else handle(e); }
+function route(e) { if (!e.type.startsWith("grey") && menuOpen) held.push(e); else handle(e); }
 function drain() {
   const q = held.concat(S.queue.splice(0)); held = [];
   q.forEach(route);
@@ -1166,10 +1169,10 @@ document.addEventListener("keydown", e => {
 });
 
 // ------------------------------------------------------------ Empty the Grey (second mode)
-let greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
+let greyParts = [], greySeen = "", greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
 const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
 // The field is 18 x 24 cells. On a wide screen it is shown turned on its side (24 x 18); the rules are the same either way.
-let greyWide = false, greyScale = 1;
+let greyWide = false, greyScale = 1, greySeenField = 0;
 const viewW = () => greyWide ? GH : GW, viewH = () => greyWide ? GW : GH;
 const viewOf = i => greyWide ? [Math.floor(i / GW), i % GW] : [i % GW, Math.floor(i / GW)];
 const cellAt = (vx, vy) => greyWide ? vx * GW + vy : vy * GW + vx;
@@ -1228,6 +1231,26 @@ function greyDraw(ts) {
     x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2, CELL * 2, CELL * 2);
     if (i % 7 === 0) { x.globalAlpha = .9; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(cx + 10 + Math.sin(t * 1.7 + i) * 5, cy + 10 + Math.cos(t + i) * 5, 2.2, 0, 7); x.fill(); }
   }
+  // a burst wherever fog has just gone, whether by scythe, lantern or server
+  if (!still && greySeen.length === C.GREY_N && greySeenField === g.field) {
+    for (let i = 0; i < C.GREY_N && greyParts.length < 220; i++) if (greySeen[i] > g.cells[i]) {
+      const [vx, vy] = viewOf(i);
+      for (let k = 0; k < 2; k++) greyParts.push({ x:vx * CELL + 10, y:vy * CELL + 10, dx:(Math.random() - .5) * 2.4, dy:-Math.random() * 1.8, life:1 });
+    }
+  }
+  greySeen = g.cells; greySeenField = g.field;
+  for (let i = greyParts.length - 1; i >= 0; i--) {
+    const p = greyParts[i]; p.x += p.dx; p.y += p.dy; p.dy += .05; p.life -= .035;
+    if (p.life <= 0) { greyParts.splice(i, 1); continue; }
+    x.globalAlpha = p.life; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(p.x, p.y, 1 + 2 * p.life, 0, 7); x.fill();
+  }
+  if (g.seer) {
+    const buried = C.greyBuried(g.field);
+    for (const key in buried) if (g.cells[+key] > "0") {
+      const [vx, vy] = viewOf(+key); x.globalAlpha = still ? .7 : .35 + .45 * Math.abs(Math.sin(ts / 420 + +key));
+      x.fillStyle = "#ffd97a"; x.beginPath(); x.arc(vx * CELL + 10, vy * CELL + 10, 3.5, 0, 7); x.fill();
+    }
+  }
   // the scythe's reach
   const r = [1, 1.5, 2.3, 3][g.reach] * CELL;
   x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc(viewOf(greyCursor)[0] * CELL + 10, viewOf(greyCursor)[1] * CELL + 10, r, 0, 7); x.stroke();
@@ -1238,12 +1261,27 @@ function greyHud() {
   if (!greyOpen) return;
   const g = C.greyState(S);
   $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
-  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
-  for (const id of ["reach", "lantern"]) {
-    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]], btn = $("grey-" + id);
-    btn.textContent = cost == null ? `${up.name} (max)` : `${up.name} ${g[id]}/${up.costs.length} · ${cost} ash`;
+  $("greySub").textContent = `Field ${g.field}: ${C.GREY_SHAPE_NAMES[C.greyShape(g.field)]} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
+  const box = $("greyUps");
+  for (const id in C.GREY_UPGRADES) {
+    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]];
+    let btn = box.querySelector(`[data-up="${id}"]`);
+    if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.dataset.up = id; btn.id = "grey-" + id; box.appendChild(btn); }
+    const html = `<b>${up.name}</b><small>${up.desc}</small><span>${cost == null ? "Max" : `${g[id]}/${up.costs.length} · ${cost} ash`}</span>`;
+    if (btn.dataset.h !== html) { btn.dataset.h = html; btn.innerHTML = html; }
     btn.disabled = cost == null || g.ash < cost;
   }
+}
+async function greyRecords() {
+  const g = C.greyState(S);
+  const tro = C.GREY_TROPHIES.map(t => { const has = t.check(g); return `<p class="sheet-line${has ? "" : " dim"}">${ico(has ? "star" : "lock")} <b>${t.name}</b> · ${t.desc}</p>`; }).join("");
+  const keep = C.GREY_FINDS.map(f => `${f.name} x${g.found[f.id] || 0}`).join(" · ");
+  let board = P.online ? "" : `<p class="sheet-line dim small">Play online to appear on the Grey's leaderboard.</p>`;
+  if (P.online) {
+    const r = await serverCall("GET", "/api/leaderboard/grey");
+    board = r && r.body.ok ? `<h4>Leaderboard</h4>` + (r.body.top.length ? r.body.top.map(x => `<p class="sheet-line">${x.rank}. <b>${esc(x.name)}</b>${x.you ? " (you)" : ""} · field ${x.field} · ${x.cleared} cells</p>`).join("") : `<p class="sheet-line dim">No one is ranked yet.</p>`) : `<p class="sheet-line dim">The leaderboard did not answer.</p>`;
+  }
+  showModal({ kicker:"Empty the Grey", title:"Records", html:`<p class="sheet-line">${g.cleared} cells cleared</p><p class="sheet-line small">${keep}</p>${tro}${board}` });
 }
 function greyStroke(p) {
   greyCursor = p;
@@ -1283,10 +1321,13 @@ $("greyCanvas").addEventListener("keydown", e => {
   const x = Math.max(0, Math.min(viewW() - 1, ox + (move ? move[0] : 0))), y = Math.max(0, Math.min(viewH() - 1, oy + (move ? move[1] : 0)));
   greyStroke(cellAt(x, y));
 });
-["reach", "lantern"].forEach(id => $("grey-" + id).addEventListener("click", () => {
-  if (P.online) sendAction({ a:"greyup", id }, greyHud);
-  else if (C.greyBuy(S, id)) { save(); greyHud(); }
-}));
+$("greyUps").addEventListener("click", e => {
+  const b = e.target.closest("[data-up]"); if (!b || b.disabled) return;
+  const id = b.dataset.up;
+  if (P.online) sendAction({ a:"greyup", id }, () => { sfx("buy"); greyHud(); });
+  else if (C.greyBuy(S, id)) { sfx("buy"); save(); greyHud(); }
+});
+$("greyRecords").addEventListener("click", greyRecords);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);

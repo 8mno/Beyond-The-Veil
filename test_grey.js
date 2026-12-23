@@ -22,11 +22,23 @@ ok(!C.greyBuy(S, "toString") && !C.greyBuy(S, "nope"), "unknown upgrade");
 ok(C.greyBrush(1, mid).length === 9 && C.greyBrush(3, mid).length > 20 && C.greyBrush(3, 0).every(i => i >= 0 && i < C.GREY_N), "brush sizes stay inside the field");
 ok(C.greyBuy(S, "lantern"), "lantern bought");
 const before = C.greyProgress(S); C.tickGrey(S, 40, t); ok(C.greyProgress(S) > before, "lanterns clear on their own");
-let R = C.deserialize(C.serialize(S)); ok(JSON.stringify(R.grey) === JSON.stringify(S.grey), "saved");
-const raw = JSON.parse(C.serialize(S)); raw.grey = { field:2, cells:"9".repeat(C.GREY_N), ash:-5, reach:99, lantern:99 };
+let R = C.deserialize(C.serialize(S)); ok(require("util").isDeepStrictEqual(R.grey, S.grey), "saved");
+const raw = JSON.parse(C.serialize(S)); raw.grey = { field:1, cells:"9".repeat(C.GREY_N), ash:-5, reach:99, lantern:99 };
 R = C.deserialize(JSON.stringify(raw)); ok(/^1+$/.test(R.grey.cells) && R.grey.ash === 0 && R.grey.reach === 3 && R.grey.lantern === 5, "bad save sanitised");
 raw.grey.cells = "0".repeat(C.GREY_N); ok(/^1+$/.test(C.deserialize(JSON.stringify(raw)).grey.cells), "an already-empty field cannot be loaded");
 ok(C.newGamePlus(S).grey === S.grey, "kept through New Game+");
+
+// new upgrades, shapes, finds and trophies
+{ const q = C.newState(); C.greyState(q).power = 0; q.grey.field = 3; q.grey.cells = "2".repeat(C.GREY_N); C.sweep(q, [mid], t); ok(q.grey.cleared === 0, "deep fog takes two strokes");
+  q.grey.power = 1; q.grey.cells = "2".repeat(C.GREY_N); C.sweep(q, [mid], t); ok(q.grey.cleared === 5, "Keen Edge cuts both at once"); }
+{ const q = C.newState(); C.greyState(q).sifter = 4; const before = q.grey.ash; let got = 0; C.sweep(q, [mid], t); got = q.grey.ash - before;
+  const finds = q.queue.filter(e => e.type === "greyfind").reduce((a, e) => a + e.ash, 0); ok(got - finds === 10, "Ash Sifter doubles cell ash at full level"); }
+for (let f = 1; f <= 10; f++) { const b = C.greyBuried(f), keys = Object.keys(b); ok(keys.length === 5 && keys.every(k => C.greyInside(f, +k)) && JSON.stringify(C.greyBuried(f)) === JSON.stringify(b), "field " + f + " buries five things inside its shape, the same every time"); }
+{ const q = C.newState(); C.greyState(q).spade = 3; const key = +Object.keys(C.greyBuried(1))[0], f = C.greyBuried(1)[key]; C.sweep(q, [key], t);
+  const e = q.queue.find(x => x.type === "greyfind" && x.id === f.id); ok(e && e.ash === Math.round(f.ash * 2.5) && q.grey.found[f.id] >= 1, "digging up pays, more with the spade"); }
+{ const q = C.newState(); C.greyState(q); q.grey.field = 2; q.grey.cells = "1".repeat(C.GREY_N); const L = C.deserialize(C.serialize(q)); ok(L.grey.cells[0] === "0" && L.grey.cells[mid] === "1", "cells outside the shape are dropped on load"); }
+{ const q = C.newState(); C.greyState(q); q.grey.field = 2; q.grey.cells = Array.from({ length:C.GREY_N }, (_, i) => C.greyInside(2, i) ? "1" : "0").join(""); ok(C.greyProgress(q) === 0, "a shaped field starts at zero"); }
+ok(C.GREY_TROPHIES.filter(x => x.check(C.greyState(C.newState()))).length === 0, "no trophies at the start");
 
 (async () => {
   const fs = require("fs"), os = require("os"), path = require("path");
@@ -44,5 +56,8 @@ ok(C.newGamePlus(S).grey === S.grey, "kept through New Game+");
   ok((await act({ a:"sweep", pts:many })).error === "too_fast", "server rate limits strokes");
   now += 1000; ok((await act({ a:"sweep", pts:[mid] })).ok, "strokes refill");
   ok((await act({ a:"greyup", id:"reach" })).error === "cannot_afford", "server checks upgrade price");
+  await fetch(base + "/api/account", { method:"POST", headers:{ Authorization:"Bearer " + reg.token, "Content-Type":"application/json" }, body:JSON.stringify({ username:"Sweeper", password:"long enough pw" }) });
+  now += 60000;
+  const lb = await (await fetch(base + "/api/leaderboard/grey")).json(); ok(lb.ok && lb.top[0].name === "Sweeper" && lb.top[0].cleared > 0, "the Grey has its own leaderboard");
   console.log(n + " grey checks passed"); srv.close(); process.exit(0);
 })().catch(e => { console.error("FAIL:", e); process.exit(1); });

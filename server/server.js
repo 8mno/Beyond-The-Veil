@@ -75,7 +75,7 @@ function createServer(opts) {
       try {
         const d = JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); if (!d.username) continue;
         const live = players.get(d.id); const S = live ? live.S : C.deserialize(d.state);
-        rows.push({ id:d.id, name:(live && live.display) || d.display || d.username, lifetime:Math.floor(S.lifetime), cycle:S.cycle, endings:C.endingsSeen(S), ngPlus:S.ngPlus || 0 });
+        rows.push({ id:d.id, name:(live && live.display) || d.display || d.username, lifetime:Math.floor(S.lifetime), cycle:S.cycle, endings:C.endingsSeen(S), ngPlus:S.ngPlus || 0, greyField:S.grey ? S.grey.field : 1, greyCleared:S.grey ? S.grey.cleared : 0 });
       } catch (e) { /* skip */ }
     }
     rows.sort((a, b) => (b.ngPlus - a.ngPlus) || (b.endings - a.endings) || (b.cycle - a.cycle) || (b.lifetime - a.lifetime));
@@ -240,6 +240,11 @@ function createServer(opts) {
     if (req.method === "GET" && url === "/api/me") {
       const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
       return send(res, 200, { ok:true, id:p.id, username:p.display || null });
+    }
+    if (req.method === "GET" && url === "/api/leaderboard/grey") {          // Empty the Grey has its own table
+      const me = auth(req);
+      const rows = leaderboard(now).filter(r => r.greyCleared > 0).sort((a, b) => (b.greyField - a.greyField) || (b.greyCleared - a.greyCleared));
+      return send(res, 200, { ok:true, top:rows.slice(0, 20).map((r, i) => ({ rank:i + 1, name:r.name, field:r.greyField, cleared:r.greyCleared, you:!!(me && me.id === r.id) })) });
     }
     if (req.method === "GET" && url === "/api/leaderboard") {
       const rows = leaderboard(now), me = auth(req);

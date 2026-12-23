@@ -88,15 +88,18 @@ html.low-motion #hollow { animation:none; }
 .combo .bar { height:4px; margin-top:3px; }
 #greyMode { position:fixed; inset:0; z-index:35; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px; background:#0c0a11; text-align:center; }
 #greyMode[hidden], #greyNote[hidden] { display:none; }
-.grey-head { width:min(520px,100%); display:grid; grid-template-columns:64px 1fr 64px; align-items:center; }
+.grey-head { width:min(520px,100%); display:grid; grid-template-columns:76px 1fr 76px; align-items:center; }
 .grey-head button, .grey-ups button { min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:6px 10px; }
 #greyPct { font:600 34px/1.1 var(--serif); color:var(--ash); }
 #greySub { font-size:12px; color:var(--lav); }
 .grey-field { position:relative; flex:1; min-height:0; width:100%; max-width:1400px; overflow:hidden; display:flex; justify-content:center; align-items:center; }
 #greyCanvas { display:block; box-sizing:content-box; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
-.grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
-.grey-ups button:disabled { opacity:.5; }
+.grey-ups { width:min(1400px,100%); display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; scrollbar-width:thin; }
+.grey-ups button { flex:1 0 148px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.grey-ups small { color:var(--lav); font-size:10px; }
+.grey-ups span { color:var(--gold); }
+.grey-ups button:disabled { opacity:.55; }
 #spirit { image-rendering:pixelated; }
 @media (min-width:1500px) { #app { width:1460px; } }
 @media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }

@@ -97,15 +97,18 @@ html.low-motion #hollow { animation:none; }
 .combo .bar { height:4px; margin-top:3px; }
 #greyMode { position:fixed; inset:0; z-index:35; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px; background:#0c0a11; text-align:center; }
 #greyMode[hidden], #greyNote[hidden] { display:none; }
-.grey-head { width:min(520px,100%); display:grid; grid-template-columns:64px 1fr 64px; align-items:center; }
+.grey-head { width:min(520px,100%); display:grid; grid-template-columns:76px 1fr 76px; align-items:center; }
 .grey-head button, .grey-ups button { min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:6px 10px; }
 #greyPct { font:600 34px/1.1 var(--serif); color:var(--ash); }
 #greySub { font-size:12px; color:var(--lav); }
 .grey-field { position:relative; flex:1; min-height:0; width:100%; max-width:1400px; overflow:hidden; display:flex; justify-content:center; align-items:center; }
 #greyCanvas { display:block; box-sizing:content-box; border:1px solid var(--edge-strong); border-radius:10px; touch-action:none; cursor:crosshair; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
-.grey-ups { width:min(520px,100%); display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; }
-.grey-ups button:disabled { opacity:.5; }
+.grey-ups { width:min(1400px,100%); display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; scrollbar-width:thin; }
+.grey-ups button { flex:1 0 148px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.grey-ups small { color:var(--lav); font-size:10px; }
+.grey-ups span { color:var(--gold); }
+.grey-ups button:disabled { opacity:.55; }
 #spirit { image-rendering:pixelated; }
 @media (min-width:1500px) { #app { width:1460px; } }
 @media (max-height:520px) and (orientation:landscape) { #greyMode { gap:4px; padding:5px; } #greyPct { font-size:22px; } .grey-head .eyebrow { display:none; } }
@@ -466,12 +469,13 @@ html.low-motion #spirit { animation:none; }
   <div class="grey-head">
     <button id="greyClose" type="button">Menu</button>
     <div><div class="eyebrow">THE GREY EMPTIED</div><div id="greyPct">0.0%</div><div id="greySub"></div></div>
+    <button id="greyRecords" type="button">Records</button>
   </div>
   <div class="grey-field">
     <canvas id="greyCanvas" width="360" height="480" tabindex="0" aria-label="Fog field. Drag to sweep, or use the arrow keys."></canvas>
     <div id="greyNote" role="status" hidden></div>
   </div>
-  <div class="grey-ups"><button id="grey-reach" type="button"></button><button id="grey-lantern" type="button"></button></div>
+  <div class="grey-ups" id="greyUps"></div>
 </div>
 <div id="modal" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle" aria-describedby="mtext" tabindex="-1">
@@ -1148,8 +1152,12 @@ function deserialize(str) {
   const q = d.grey;
   if (q && q.field >= 1) {
     const field = Math.min(9999, Math.floor(+q.field)), max = greyDepth(field), int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v || 0)));
-    const good = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max) && /[1-9]/.test(q.cells);
-    S.grey = { field, cells:good ? q.cells : greyNew(field), ash:int(q.ash, 1e9), reach:int(q.reach, GREY_UPGRADES.reach.costs.length), lantern:int(q.lantern, GREY_UPGRADES.lantern.costs.length), acc:Math.max(0, Math.min(1, +q.acc || 0)) };
+    let cells = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max)
+      ? Array.from(q.cells, (ch, i) => greyInside(field, i) ? ch : "0").join("") : greyNew(field);
+    if (!/[1-9]/.test(cells)) cells = greyNew(field);
+    const found = {}; GREY_FINDS.forEach(f => { const n = int(q.found && q.found[f.id], 1e6); if (n) found[f.id] = n; });
+    S.grey = { field, cells, ash:int(q.ash, 1e9), acc:Math.max(0, Math.min(1, +q.acc || 0)), frac:Math.max(0, Math.min(0.999, +q.frac || 0)), cleared:int(q.cleared, 1e9), found };
+    Object.keys(GREY_UPGRADES).forEach(id => { S.grey[id] = int(q[id], GREY_UPGRADES[id].costs.length); });
   }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
@@ -1356,7 +1364,57 @@ function strikeHollow(S, now) {
 // A field of fog is swept away cell by cell; clearing all of it opens the next, deeper field.
 const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
 const GREY_RADIUS = [1, 1.5, 2.3, 3];
-const GREY_UPGRADES = { reach:{ name:"Wider Scythe", costs:[150, 500, 1500] }, lantern:{ name:"Grave Lanterns", costs:[200, 400, 800, 1600, 3200] } };
+const GREY_UPGRADES = {
+  reach:  { name:"Wider Scythe",   desc:"A bigger sweep",                    costs:[150, 500, 1500] },
+  power:  { name:"Keen Edge",      desc:"Cuts one more layer of fog",        costs:[700, 2500] },
+  lantern:{ name:"Grave Lanterns", desc:"Clear cells on their own",          costs:[200, 400, 800, 1600, 3200] },
+  wick:   { name:"Bright Wicks",   desc:"Lanterns work 30% faster",          costs:[500, 1000, 2000] },
+  sifter: { name:"Ash Sifter",     desc:"+25% ash from cleared fog",         costs:[300, 900, 2000, 4000] },
+  spade:  { name:"Grave Spade",    desc:"Buried things give 50% more ash",   costs:[250, 700, 1800] },
+  seer:   { name:"Seer's Eye",     desc:"Buried things glint through fog",   costs:[600] },
+};
+const GREY_FINDS = [
+  { id:"ring",   name:"Widow's Ring",   ash:40,  weight:30 },
+  { id:"locket", name:"Silver Locket",  ash:50,  weight:25 },
+  { id:"bell",   name:"Tongueless Bell",ash:70,  weight:20 },
+  { id:"letter", name:"Sealed Letter",  ash:90,  weight:17 },
+  { id:"crown",  name:"Ashen Crown",    ash:250, weight:8 },
+];
+const GREY_SHAPE_NAMES = ["Open Field", "The Basin", "Crossroads", "Pillar Hall", "The Eye"];
+const greyShape = field => (field - 1) % GREY_SHAPE_NAMES.length;
+function greyInside(field, i) {
+  const x = i % GREY_W, y = Math.floor(i / GREY_W), dx = x - (GREY_W - 1) / 2, dy = y - (GREY_H - 1) / 2;
+  switch (greyShape(field)) {
+    case 1: return (dx / 9.2) * (dx / 9.2) + (dy / 12.2) * (dy / 12.2) <= 1;
+    case 2: return (x >= 4 && x <= 13) || (y >= 7 && y <= 16);
+    case 3: return !((x % 6 === 2 || x % 6 === 3) && (y % 6 === 2 || y % 6 === 3));
+    case 4: return Math.abs(dx) / 10.5 + Math.abs(dy) / 14 <= 1;
+    default: return true;
+  }
+}
+const greyCellCount = field => { let n = 0; for (let i = 0; i < GREY_N; i++) if (greyInside(field, i)) n++; return n; };
+// Where things are buried follows from the field number alone, so the browser and the server always agree.
+function greyBuried(field) {
+  let seed = (field * 48271 + 12345) % 2147483647;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  rnd(); rnd();
+  const total = GREY_FINDS.reduce((a, f) => a + f.weight, 0), out = {};
+  let n = 0;
+  while (n < 5) {
+    const i = Math.floor(rnd() * GREY_N);
+    if (out[i] || !greyInside(field, i)) continue;
+    let r = rnd() * total; out[i] = GREY_FINDS.find(f => (r -= f.weight) < 0) || GREY_FINDS[0]; n++;
+  }
+  return out;
+}
+const GREY_TROPHIES = [
+  { name:"First Light",   desc:"Empty a field",            check:g => g.field > 1 },
+  { name:"Gravedigger",   desc:"Dig up 10 buried things",  check:g => Object.values(g.found).reduce((a, b) => a + b, 0) >= 10 },
+  { name:"Every Keepsake",desc:"Find all five keepsakes",  check:g => GREY_FINDS.every(f => g.found[f.id]) },
+  { name:"Deep Walker",   desc:"Reach field 5",            check:g => g.field >= 5 },
+  { name:"Fogbreaker",    desc:"Clear 5,000 cells",        check:g => g.cleared >= 5000 },
+  { name:"Fully Armed",   desc:"Buy every upgrade",        check:g => Object.keys(GREY_UPGRADES).every(id => g[id] >= GREY_UPGRADES[id].costs.length) },
+];
 const GREY_MEMORIES = [
   "A child's shoe, set neatly by a door that is gone.",
   "Your own handwriting on a stone: 'I will come back for them.'",
@@ -1368,20 +1426,30 @@ const GREY_MEMORIES = [
   "Under the last of the fog, your own shadow, sleeping.",
 ];
 const greyDepth = field => 1 + Math.min(3, Math.floor((field - 1) / 2));
-const greyNew = field => String(greyDepth(field)).repeat(GREY_N);
-function greyState(S) { return S.grey || (S.grey = { field:1, cells:greyNew(1), ash:0, reach:0, lantern:0, acc:0 }); }
+const greyNew = field => Array.from({ length:GREY_N }, (_, i) => greyInside(field, i) ? greyDepth(field) : 0).join("");
+const greyBlank = () => Object.assign({ field:1, cells:greyNew(1), ash:0, acc:0, frac:0, cleared:0, found:{} }, ...Object.keys(GREY_UPGRADES).map(id => ({ [id]:0 })));
+function greyState(S) { return S.grey || (S.grey = greyBlank()); }
 function greyProgress(S) {
   const g = greyState(S); let left = 0;
   for (let i = 0; i < GREY_N; i++) left += +g.cells[i];
-  return 1 - left / (GREY_N * greyDepth(g.field));
+  return 1 - left / (greyCellCount(g.field) * greyDepth(g.field));
 }
 // Lower the fog on the given cells by one layer each, pay for the ones that clear, and open the next field when none is left.
-function greyHit(S, idxs, now) {
-  const g = greyState(S), a = g.cells.split("");
-  let cleared = 0;
-  for (const i of idxs) if (a[i] > "0") { a[i] = String(a[i] - 1); if (a[i] === "0") cleared++; }
+function greyHit(S, idxs, layers) {
+  const g = greyState(S), a = g.cells.split(""), done0 = [];
+  for (const i of idxs) if (a[i] > "0") { a[i] = String(Math.max(0, a[i] - layers)); if (a[i] === "0") done0.push(i); }
   g.cells = a.join("");
-  g.ash += cleared;
+  const cleared = done0.length;
+  g.cleared += cleared; g.frac += cleared * (1 + 0.25 * g.sifter);
+  const whole = Math.floor(g.frac + 1e-9); g.ash += whole; g.frac -= whole;
+  if (cleared) {
+    const buried = greyBuried(g.field);
+    for (const i of done0) if (buried[i]) {
+      const f = buried[i], ash = Math.round(f.ash * (1 + 0.5 * g.spade));
+      g.ash += ash; g.found[f.id] = (g.found[f.id] || 0) + 1;
+      emit(S, { type:"greyfind", id:f.id, ash });
+    }
+  }
   if (/^0+$/.test(g.cells)) {
     const ash = 100 * Math.min(10, g.field), memory = GREY_MEMORIES[(g.field - 1) % GREY_MEMORIES.length];
     g.ash += ash; S.stats.greyFields++;
@@ -1404,7 +1472,7 @@ function sweep(S, points, now) {
   for (const p of points.slice(0, GREY_MAX_PTS)) {
     if (!Number.isInteger(p) || p < 0 || p >= GREY_N) continue;
     const field = greyState(S).field;
-    cleared += greyHit(S, greyBrush(S.grey.reach, p), now);
+    cleared += greyHit(S, greyBrush(S.grey.reach, p), 1 + S.grey.power);
     if (S.grey.field !== field) break;           // a stroke never spills into the next field
   }
   return cleared;
@@ -1418,10 +1486,10 @@ function greyBuy(S, id) {
 // Lanterns clear on their own, in a fixed scattered order so the browser and the server agree on which cell goes next.
 function tickGrey(S, dt, now) {
   const g = S.grey; if (!g || !g.lantern) return;
-  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern);
+  g.acc = Math.min(50, (g.acc || 0) + dt * 0.25 * g.lantern * (1 + 0.3 * g.wick));
   while (g.acc >= 1) {
     g.acc -= 1;
-    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], now); break; } }
+    for (let k = 0; k < GREY_N; k++) { const i = (k * 197) % GREY_N; if (g.cells[i] > "0") { greyHit(S, [i], 1); break; } }
   }
 }
 
@@ -1552,7 +1620,7 @@ const API = {
   globalMult, genMult, sps, spsBase, clickPower,
   genCost, clickCost, genVisible, buyGen, buyGenMany, buyClick,
   relicVisible, buyRelic, memCost, memAvailable, buyMemory,
-  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
+  GREY_W, GREY_H, GREY_N, GREY_MAX_PTS, GREY_UPGRADES, GREY_FINDS, GREY_TROPHIES, GREY_SHAPE_NAMES, greyShape, greyInside, greyBuried, greyDepth, greyState, greyProgress, greyBrush, sweep, greyBuy, tickGrey, DAILY, DAILY_BY_ID, DAILY_MIN, DAILY_ALL_MIN, tickDaily, reap, comboAt, comboMult, COMBO_MAX, tickHollow, strikeHollow, useRitual, ritualReady, ritualLeft, ritualCd, catchSpirit, autoBuy,
   canAscend, essenceGain, ascend, chooseEnding, newGamePlus,
   tick, checkStory, checkAchievements, fmt, fmtTime,
 };
@@ -1982,6 +2050,9 @@ function showEnding(id) {
   });
 }
 function handle(e) {
+  if (e.type === "greyfind") {
+    const f = C.GREY_FINDS.find(x => x.id === e.id); sfx("find"); if (greyOpen) greyNote(`You dug up ${f.name} (+${e.ash} ash)`); return;
+  }
   const tune = { ach:"goal", vow:"goal", vowall:"clear", daily:"goal", dailyall:"clear", repelled:"repel", greyfield:"clear" }[e.type];
   if (tune) sfx(tune);
   if (e.type === "greyfield") {
@@ -2017,7 +2088,7 @@ function handle(e) {
 }
 // The two games keep their events apart: while the title screen or the Grey is up, the idle game's pop-ups wait.
 let held = [];
-function route(e) { if (e.type !== "greyfield" && menuOpen) held.push(e); else handle(e); }
+function route(e) { if (!e.type.startsWith("grey") && menuOpen) held.push(e); else handle(e); }
 function drain() {
   const q = held.concat(S.queue.splice(0)); held = [];
   q.forEach(route);
@@ -2729,10 +2800,10 @@ document.addEventListener("keydown", e => {
 });
 
 // ------------------------------------------------------------ Empty the Grey (second mode)
-let greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
+let greyParts = [], greySeen = "", greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
 const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
 // The field is 18 x 24 cells. On a wide screen it is shown turned on its side (24 x 18); the rules are the same either way.
-let greyWide = false, greyScale = 1;
+let greyWide = false, greyScale = 1, greySeenField = 0;
 const viewW = () => greyWide ? GH : GW, viewH = () => greyWide ? GW : GH;
 const viewOf = i => greyWide ? [Math.floor(i / GW), i % GW] : [i % GW, Math.floor(i / GW)];
 const cellAt = (vx, vy) => greyWide ? vx * GW + vy : vy * GW + vx;
@@ -2791,6 +2862,26 @@ function greyDraw(ts) {
     x.globalAlpha = .45 + .5 * d / max; x.drawImage(greyBlob, cx - CELL / 2 + Math.sin(t + i) * 2, cy - CELL / 2 + Math.cos(t + i * 3) * 2, CELL * 2, CELL * 2);
     if (i % 7 === 0) { x.globalAlpha = .9; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(cx + 10 + Math.sin(t * 1.7 + i) * 5, cy + 10 + Math.cos(t + i) * 5, 2.2, 0, 7); x.fill(); }
   }
+  // a burst wherever fog has just gone, whether by scythe, lantern or server
+  if (!still && greySeen.length === C.GREY_N && greySeenField === g.field) {
+    for (let i = 0; i < C.GREY_N && greyParts.length < 220; i++) if (greySeen[i] > g.cells[i]) {
+      const [vx, vy] = viewOf(i);
+      for (let k = 0; k < 2; k++) greyParts.push({ x:vx * CELL + 10, y:vy * CELL + 10, dx:(Math.random() - .5) * 2.4, dy:-Math.random() * 1.8, life:1 });
+    }
+  }
+  greySeen = g.cells; greySeenField = g.field;
+  for (let i = greyParts.length - 1; i >= 0; i--) {
+    const p = greyParts[i]; p.x += p.dx; p.y += p.dy; p.dy += .05; p.life -= .035;
+    if (p.life <= 0) { greyParts.splice(i, 1); continue; }
+    x.globalAlpha = p.life; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(p.x, p.y, 1 + 2 * p.life, 0, 7); x.fill();
+  }
+  if (g.seer) {
+    const buried = C.greyBuried(g.field);
+    for (const key in buried) if (g.cells[+key] > "0") {
+      const [vx, vy] = viewOf(+key); x.globalAlpha = still ? .7 : .35 + .45 * Math.abs(Math.sin(ts / 420 + +key));
+      x.fillStyle = "#ffd97a"; x.beginPath(); x.arc(vx * CELL + 10, vy * CELL + 10, 3.5, 0, 7); x.fill();
+    }
+  }
   // the scythe's reach
   const r = [1, 1.5, 2.3, 3][g.reach] * CELL;
   x.globalAlpha = .8; x.strokeStyle = "#C7A66A"; x.lineWidth = 2; x.beginPath(); x.arc(viewOf(greyCursor)[0] * CELL + 10, viewOf(greyCursor)[1] * CELL + 10, r, 0, 7); x.stroke();
@@ -2801,12 +2892,27 @@ function greyHud() {
   if (!greyOpen) return;
   const g = C.greyState(S);
   $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
-  $("greySub").textContent = `Field ${g.field} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
-  for (const id of ["reach", "lantern"]) {
-    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]], btn = $("grey-" + id);
-    btn.textContent = cost == null ? `${up.name} (max)` : `${up.name} ${g[id]}/${up.costs.length} · ${cost} ash`;
+  $("greySub").textContent = `Field ${g.field}: ${C.GREY_SHAPE_NAMES[C.greyShape(g.field)]} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
+  const box = $("greyUps");
+  for (const id in C.GREY_UPGRADES) {
+    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]];
+    let btn = box.querySelector(`[data-up="${id}"]`);
+    if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.dataset.up = id; btn.id = "grey-" + id; box.appendChild(btn); }
+    const html = `<b>${up.name}</b><small>${up.desc}</small><span>${cost == null ? "Max" : `${g[id]}/${up.costs.length} · ${cost} ash`}</span>`;
+    if (btn.dataset.h !== html) { btn.dataset.h = html; btn.innerHTML = html; }
     btn.disabled = cost == null || g.ash < cost;
   }
+}
+async function greyRecords() {
+  const g = C.greyState(S);
+  const tro = C.GREY_TROPHIES.map(t => { const has = t.check(g); return `<p class="sheet-line${has ? "" : " dim"}">${ico(has ? "star" : "lock")} <b>${t.name}</b> · ${t.desc}</p>`; }).join("");
+  const keep = C.GREY_FINDS.map(f => `${f.name} x${g.found[f.id] || 0}`).join(" · ");
+  let board = P.online ? "" : `<p class="sheet-line dim small">Play online to appear on the Grey's leaderboard.</p>`;
+  if (P.online) {
+    const r = await serverCall("GET", "/api/leaderboard/grey");
+    board = r && r.body.ok ? `<h4>Leaderboard</h4>` + (r.body.top.length ? r.body.top.map(x => `<p class="sheet-line">${x.rank}. <b>${esc(x.name)}</b>${x.you ? " (you)" : ""} · field ${x.field} · ${x.cleared} cells</p>`).join("") : `<p class="sheet-line dim">No one is ranked yet.</p>`) : `<p class="sheet-line dim">The leaderboard did not answer.</p>`;
+  }
+  showModal({ kicker:"Empty the Grey", title:"Records", html:`<p class="sheet-line">${g.cleared} cells cleared</p><p class="sheet-line small">${keep}</p>${tro}${board}` });
 }
 function greyStroke(p) {
   greyCursor = p;
@@ -2846,10 +2952,13 @@ $("greyCanvas").addEventListener("keydown", e => {
   const x = Math.max(0, Math.min(viewW() - 1, ox + (move ? move[0] : 0))), y = Math.max(0, Math.min(viewH() - 1, oy + (move ? move[1] : 0)));
   greyStroke(cellAt(x, y));
 });
-["reach", "lantern"].forEach(id => $("grey-" + id).addEventListener("click", () => {
-  if (P.online) sendAction({ a:"greyup", id }, greyHud);
-  else if (C.greyBuy(S, id)) { save(); greyHud(); }
-}));
+$("greyUps").addEventListener("click", e => {
+  const b = e.target.closest("[data-up]"); if (!b || b.disabled) return;
+  const id = b.dataset.up;
+  if (P.online) sendAction({ a:"greyup", id }, () => { sfx("buy"); greyHud(); });
+  else if (C.greyBuy(S, id)) { sfx("buy"); save(); greyHud(); }
+});
+$("greyRecords").addEventListener("click", greyRecords);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);

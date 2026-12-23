@@ -23,5 +23,13 @@ let n = 0; const ok = m => { n++; console.log("ok - " + m); };
   $("menuBtn").click(); $("tGrey").click(); assert.ok(!$("greyMode").hidden && $("modal").hidden && !/souls/.test($("greySub").textContent)); ok("Empty the Grey starts from the menu as its own game");
   $("greyClose").click(); assert.ok($("greyMode").hidden && !$("title").hidden && !w.document.getElementById("greyOpen")); ok("leaving it returns to the menu; the idle game has no shortcut to it");
   $("menuBtn").click(); $("tOnline").click(); assert.ok(!$("modal").hidden && $("accUser")); ok("Play online opens the sign-in sheet");
+  $("accUser"); $("mbtns").lastElementChild.click(); await sleep(100);
+  $("tPlay").click(); for (let i = 0; i < 520; i++) $("reap").dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 })); await sleep(1500);
+  for (let i = 0; i < 6 && !$("modal").hidden; i++) { $("mbtns").children[0].click(); await sleep(60); }
+  const tabOf = id => w.document.querySelector(`[data-tab="${id}"]`);
+  tabOf("goals").dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 })); await sleep(300);
+  assert.ok(/Daily Rites/.test($("tabBody").textContent)); ok("daily rites live in the Goals tab");
+  tabOf("reapers").dispatchEvent(new w.MouseEvent("click", { bubbles:true, detail:0 })); await sleep(300);
+  assert.ok(!/Daily Rites|Vows of this life/.test($("tabBody").textContent)); ok("and no longer sit above the harvesters");
   assert.deepStrictEqual(errors, []); ok("no runtime errors"); console.log(n + " title checks passed"); process.exit(0);
 })().catch(e => { console.error("FAIL:", e.message); process.exit(1); });

@@ -35,7 +35,7 @@ let n = 0; const ok = m => { n++; console.log("ok -", m); };
 (async () => {
   await sleep(700); await closeModals();
   assert.ok($("souls").textContent.length > 0); ok("game boots and renders souls");
-  for (const t of ["reapers", "relics", "memories", "rituals", "sanctuary", "chronicle", "trophies", "menu"]) {
+  for (const t of ["reapers", "goals", "relics", "memories", "rituals", "sanctuary", "chronicle", "trophies", "menu"]) {
     await goTab(t); assert.ok(body().length > 20, t + " empty"); assert.ok(!/undefined|NaN|\[object/.test(body()), t + " has bad text: " + (body().match(/.{20}(undefined|NaN|\[object).{20}/) || [""])[0]);
   }
   ok("all 8 tabs render without undefined/NaN");

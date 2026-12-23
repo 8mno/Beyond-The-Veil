@@ -1573,13 +1573,14 @@ const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
 const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, token:"", online:false, username:"" };
+  const p = { qty:1, motion:"auto", rooms:{}, intro:{}, token:"", online:false, username:"" };
   try {
     const r = JSON.parse(localStorage.getItem(PKEY));
     if (r) {
       if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
       if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
+      if (r.intro && typeof r.intro === "object") p.intro = r.intro;
       if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
       if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
       p.online = r.online === true && !!p.token;
@@ -1926,6 +1927,13 @@ function pickEdict(id) {
   if (P.online) { sendAction({ a:"edict", id }, () => { announce("Edict bound."); }); return; }
   if (C.chooseEdict(S, id)) { log(`Edict bound: ${C.EDICT_BY_ID[id].name}.`, "story"); announce("Edict bound."); save(); renderTop(); }
 }
+function introduce(key, when, text) { if (when && !P.intro[key]) { P.intro[key] = 1; saveP(); toast(text); } }
+function introWatch() {
+  if (menuOpen || modalOpen) return;
+  introduce("goals", S.daily || S.vows, "New: the Goals tab. Optional tasks for extra souls.");
+  introduce("hollow", S.hollow, "A Hollow raider! Tap it repeatedly to strike it down.");
+  introduce("spirit", S.spirit, "A wandering spirit. Catch it for a gift.");
+}
 function edictWatch() {
   if (menuOpen) return;
   const key = S.edictOffer && !S.edict ? S.cycle + ":" + S.edictOffer.join() : "";
@@ -2114,6 +2122,7 @@ function act(el) {
 // ------------------------------------------------------------ tab content
 const TABS = [
   { id:"reapers",   label:"Harvesters", icon:"spirit",   open:() => true },
+  { id:"goals",     label:"Goals",      icon:"mark",     open:() => !!(S.daily || S.vows), hint:"Daily rites appear after your first 500 souls; vows after your first rebirth." },
   { id:"relics",    label:"Relics",     icon:"relic",    open:() => C.unlocked(S, "relics"),  hint:"Relics stir after your first rebirth." },
   { id:"memories",  label:"Memories",   icon:"memory",   open:() => S.cycle >= 2,             hint:"Memories return after your first rebirth." },
   { id:"rituals",   label:"Rituals",    icon:"ritual",   open:() => C.unlocked(S, "rituals"), hint:"Rituals awaken in Cycle III." },
@@ -2144,10 +2153,11 @@ function dailyHtml() {
   }
   return h;
 }
+function goalsHtml() {
+  return `<div class="intro"><b>Goals</b> are optional. They pay extra souls and nothing is lost by skipping them.</div>` + dailyHtml() + vowsHtml();
+}
 function reapersHtml() {
   let h = `<div class="intro">${tagHtml("run")} <b>Harvesters</b> and your scythe work for this life only. They are lost when you are reborn.</div>`;
-  h += dailyHtml();
-  h += vowsHtml();
   h += `<div class="qty" role="group" aria-label="Buy quantity">${[1, 10, 100, "max"].map(q => `<button type="button" data-act="qty" data-q="${q}" aria-pressed="${q === qty}">${q === "max" ? "Max" : "x" + q}</button>`).join("")}</div>`;
   const cc = C.clickCost(S);
   h += card({ act:"click", icon:"relic", title:`Sharper Scythe`, desc:`Level ${S.clickLevel}. +1 base reaping power.`, cost:C.fmt(cc), costNote:"souls", disabled:S.souls < cc,
@@ -2406,7 +2416,7 @@ function menuHtml() {
   if (!P.online) h += card({ act:"reset", icon:"break", title:"Delete all progress", cls:"danger" });
   return h;
 }
-const BUILDERS = { sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, rankings:rankingsHtml, trophies:trophiesHtml, menu:menuHtml };
+const BUILDERS = { goals:goalsHtml, sanctuary:sanctuaryHtml, reapers:reapersHtml, relics:relicsHtml, memories:memoriesHtml, rituals:ritualsHtml, chronicle:chronicleHtml, rankings:rankingsHtml, trophies:trophiesHtml, menu:menuHtml };
 
 function renderTabs() {
   const att = attentionTotal();
@@ -2868,7 +2878,7 @@ setInterval(() => {
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
-  drain(); if (!menuOpen) watchTick(); renderTop();   // idle-game pop-ups wait until you leave the title screen
+  drain(); if (!menuOpen) watchTick(); introWatch(); renderTop();   // idle-game pop-ups wait until you leave the title screen
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);

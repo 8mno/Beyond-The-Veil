@@ -46,7 +46,7 @@ srv.listen(0, "127.0.0.1", async () => {
     if (!process.env.JSDOM_PATH && !fs.existsSync("node_modules/jsdom")) { console.log(n + " edict checks passed (browser part skipped: jsdom missing)"); srv.close(); process.exit(0); }
     // ---- browser (offline play)
     const { JSDOM, VirtualConsole } = require(process.env.JSDOM_PATH || "jsdom");
-    const T = C.newState(); T.cycle = 2; T.souls = 6e10; T.run = 6e10; T.lifetime = 1e11; T.seen.c1 = true; T.seen.c2 = true; T.skipStory = true;
+    const T = C.newState(); T.cycle = 2; T.souls = 2e11; T.run = 2e11; T.lifetime = 3e11; T.seen.c1 = true; T.seen.c2 = true; T.skipStory = true;
     const errors = []; const vc = new VirtualConsole(); vc.on("jsdomError", e => errors.push(e.message));
     const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), { runScripts:"dangerously", pretendToBeVisual:true, url:"http://localhost/", virtualConsole:vc,
       beforeParse(w) { w.localStorage.setItem("soulHarvest_v2", C.serialize(T));

@@ -932,11 +932,11 @@ const GEN_BY_ID = {}; GENS.forEach(g => GEN_BY_ID[g.id] = g);
 // goal = souls gathered within a single life needed to end that cycle
 const CYCLES = [
   null,
-  { n:1, name:"The Debt",        goal:6e4 },
-  { n:2, name:"The Ledger",      goal:5e10 },
-  { n:3, name:"The Hollow Tide", goal:4e13 },
-  { n:4, name:"The Pale Court",  goal:5e15 },
-  { n:5, name:"The Veil",        goal:1e17 },
+  { n:1, name:"The Debt",        goal:1.5e5 },
+  { n:2, name:"The Ledger",      goal:1.5e11 },
+  { n:3, name:"The Hollow Tide", goal:1.5e14 },
+  { n:4, name:"The Pale Court",  goal:1.5e16 },
+  { n:5, name:"The Veil",        goal:2e17 },
 ];
 const FINAL_CYCLE = 5;
 const FRAGMENT_AT = [0.4, 0.65, 0.88]; // fraction of log-progress toward the goal
@@ -1152,8 +1152,8 @@ function deserialize(str) {
   const q = d.grey;
   if (q && q.field >= 1) {
     const field = Math.min(9999, Math.floor(+q.field)), max = greyDepth(field), int = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v || 0)));
-    let cells = typeof q.cells === "string" && q.cells.length === GREY_N && Array.from(q.cells).every(ch => ch >= "0" && +ch <= max)
-      ? Array.from(q.cells, (ch, i) => greyInside(field, i) ? ch : "0").join("") : greyNew(field);
+    let cells = typeof q.cells === "string" && q.cells.length === GREY_N && /^[0-9]+$/.test(q.cells)
+      ? Array.from(q.cells, (ch, i) => greyInside(field, i) ? String(Math.min(max, +ch)) : "0").join("") : greyNew(field);
     if (!/[1-9]/.test(cells)) cells = greyNew(field);
     const found = {}; GREY_FINDS.forEach(f => { const n = int(q.found && q.found[f.id], 1e6); if (n) found[f.id] = n; });
     S.grey = { field, cells, ash:int(q.ash, 1e9), acc:Math.max(0, Math.min(1, +q.acc || 0)), frac:Math.max(0, Math.min(0.999, +q.frac || 0)), cleared:int(q.cleared, 1e9), found };
@@ -1365,13 +1365,13 @@ function strikeHollow(S, now) {
 const GREY_W = 18, GREY_H = 24, GREY_N = GREY_W * GREY_H, GREY_MAX_PTS = 30;
 const GREY_RADIUS = [1, 1.5, 2.3, 3];
 const GREY_UPGRADES = {
-  reach:  { name:"Wider Scythe",   desc:"A bigger sweep",                    costs:[150, 500, 1500] },
-  power:  { name:"Keen Edge",      desc:"Cuts one more layer of fog",        costs:[700, 2500] },
-  lantern:{ name:"Grave Lanterns", desc:"Clear cells on their own",          costs:[200, 400, 800, 1600, 3200] },
-  wick:   { name:"Bright Wicks",   desc:"Lanterns work 30% faster",          costs:[500, 1000, 2000] },
-  sifter: { name:"Ash Sifter",     desc:"+25% ash from cleared fog",         costs:[300, 900, 2000, 4000] },
-  spade:  { name:"Grave Spade",    desc:"Buried things give 50% more ash",   costs:[250, 700, 1800] },
-  seer:   { name:"Seer's Eye",     desc:"Buried things glint through fog",   costs:[600] },
+  reach:  { name:"Wider Scythe",   desc:"A bigger sweep",                    costs:[300, 4000, 30000] },
+  power:  { name:"Keen Edge",      desc:"Cuts one more layer of fog",        costs:[2500, 25000] },
+  lantern:{ name:"Grave Lanterns", desc:"Clear cells on their own",          costs:[600, 2500, 8000, 22000, 50000] },
+  wick:   { name:"Bright Wicks",   desc:"Lanterns work 30% faster",          costs:[6000, 18000, 40000] },
+  sifter: { name:"Ash Sifter",     desc:"+25% ash from cleared fog",         costs:[900, 5000, 15000, 45000] },
+  spade:  { name:"Grave Spade",    desc:"Buried things give 50% more ash",   costs:[700, 6000, 24000] },
+  seer:   { name:"Seer's Eye",     desc:"Buried things glint through fog",   costs:[3000] },
 };
 const GREY_FINDS = [
   { id:"ring",   name:"Widow's Ring",   ash:40,  weight:30 },
@@ -1425,7 +1425,7 @@ const GREY_MEMORIES = [
   "Someone has been leaving flowers. Recently.",
   "Under the last of the fog, your own shadow, sleeping.",
 ];
-const greyDepth = field => 1 + Math.min(3, Math.floor((field - 1) / 2));
+const greyDepth = field => 1 + Math.min(7, Math.floor((field - 1) / 3));
 const greyNew = field => Array.from({ length:GREY_N }, (_, i) => greyInside(field, i) ? greyDepth(field) : 0).join("");
 const greyBlank = () => Object.assign({ field:1, cells:greyNew(1), ash:0, acc:0, frac:0, cleared:0, found:{} }, ...Object.keys(GREY_UPGRADES).map(id => ({ [id]:0 })));
 function greyState(S) { return S.grey || (S.grey = greyBlank()); }

@@ -15,12 +15,12 @@ ok(S.queue.some(e => e.type === "greyfield" && e.field === 1 && e.memory && e.as
 ok(S.souls === 0 && C.globalMult(S) === 1 && !C.ACH.some(a => a.id === "a_grey"), "a whole field gives the idle game nothing");
 { const rich = C.newState(); rich.totalEssence = 1000; rich.clickLevel = 50; C.sweep(rich, [mid], t); ok(rich.grey.ash === 5 && rich.souls === 0, "idle-game upgrades do not change the Grey"); }
 ok(C.greyProgress(S) < 0.05, "new field starts full");
-ok(C.greyDepth(1) === 1 && C.greyDepth(3) === 2 && C.greyDepth(99) === 4, "fog deepens and is capped");
-S.grey.ash = 149; ok(!C.greyBuy(S, "reach"), "cannot overspend");
-S.grey.ash = 400; ok(C.greyBuy(S, "reach") && S.grey.ash === 250 && S.grey.reach === 1, "scythe upgrade");
+ok(C.greyDepth(1) === 1 && C.greyDepth(4) === 2 && C.greyDepth(99) === 8, "fog deepens and is capped");
+S.grey.ash = 299; ok(!C.greyBuy(S, "reach"), "cannot overspend");
+S.grey.ash = 550; ok(C.greyBuy(S, "reach") && S.grey.ash === 250 && S.grey.reach === 1, "scythe upgrade");
 ok(!C.greyBuy(S, "toString") && !C.greyBuy(S, "nope"), "unknown upgrade");
 ok(C.greyBrush(1, mid).length === 9 && C.greyBrush(3, mid).length > 20 && C.greyBrush(3, 0).every(i => i >= 0 && i < C.GREY_N), "brush sizes stay inside the field");
-ok(C.greyBuy(S, "lantern"), "lantern bought");
+S.grey.ash = 900; ok(C.greyBuy(S, "lantern"), "lantern bought");
 const before = C.greyProgress(S); C.tickGrey(S, 40, t); ok(C.greyProgress(S) > before, "lanterns clear on their own");
 let R = C.deserialize(C.serialize(S)); ok(require("util").isDeepStrictEqual(R.grey, S.grey), "saved");
 const raw = JSON.parse(C.serialize(S)); raw.grey = { field:1, cells:"9".repeat(C.GREY_N), ash:-5, reach:99, lantern:99 };

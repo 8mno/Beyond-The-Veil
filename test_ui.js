@@ -4,7 +4,7 @@ const { JSDOM, VirtualConsole } = require(process.env.JSDOM_PATH||"jsdom");
 const C = require("./src/core.js"), W = C.World;
 
 const S = C.newState();
-S.cycle = 4; S.souls = 6e15; S.run = 6e15; S.lifetime = 1e16; S.essence = 200; S.totalEssence = 200; S.stats.spirits = 5;
+S.cycle = 4; S.souls = 2e16; S.run = 2e16; S.lifetime = 3e16; S.essence = 200; S.totalEssence = 200; S.stats.spirits = 5;
 for (let n = 1; n <= 4; n++) S.seen["c" + n] = true;
 W.sync(S); S.world.rooms.board = true; S.world.rooms.quarters = true; S.world.shards = 10; S.world.fragments = 10; S.world.marks = 5;
 S.world.expeditions.push({ spirit:"ansel", id:"gravewalk", end:Date.now() - 1000 });   // already returned

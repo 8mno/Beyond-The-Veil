@@ -13,6 +13,8 @@ let now = 0, t = 0;
 const log = [];
 const calib = [];
 let cycleStart = 0;
+const RAIDS = parseFloat(process.env.RAIDS || "1"), SESSION = parseFloat(process.env.SESSION || "1.5") * 3600;
+let fighting = null, engage = false, dayOffset = 0;
 
 function buyStuff() {
   // relics first (cheapest), then best-payback reapers
@@ -45,10 +47,13 @@ function spendEssence() {
 
 while (t < 200 * 3600) {
   const dt = 1;
-  now += dt * 1000; t += dt;
+  t += dt;
+  if (t % SESSION === 0) dayOffset += 86400000 - SESSION * 1000;   // next day: only the calendar moves on
+  now = t * 1000 + dayOffset;
   C.tick(S, dt, now);
   S.queue.length = 0;
-  for (let i = 0; i < cps * dt; i++) C.reap(S, now);
+  if (S.hollow !== fighting) { fighting = S.hollow; engage = !!fighting && Math.random() < RAIDS; }
+  for (let i = 0; i < cps * dt; i++) { if (engage && S.hollow) C.strikeHollow(S, now); else C.reap(S, now); }
   if (S.spirit && Math.random() < 0.5) C.catchSpirit(S, now);
   if (C.unlocked(S, "rituals")) for (const r of C.RITUALS) C.useRitual(S, r.id, now);
   if (C.unlocked(S, "automation")) S.autoOn = true;
@@ -76,4 +81,5 @@ while (t < 200 * 3600) {
 console.table(log);
 console.log("Total:", (t / 3600).toFixed(2), "hours | clicks/sec:", cps, "| check every", checkEvery, "s");
 if (calib.length) console.log("CALIBRATED GOALS:", calib.map(x => x.toExponential(1)).join(","));
+console.log("Raiders repelled:", S.stats.repelled, "| days with all rites done:", S.stats.rites, "| days:", Math.floor(dayOffset / 86400000) + 1);
 console.log("Memories:", JSON.stringify(S.memories));

@@ -28,3 +28,4 @@ jobs:
       - run: node test_daily.js
       - run: node test_grey.js
       - run: node test_title.js
+      - run: node test_sound.js

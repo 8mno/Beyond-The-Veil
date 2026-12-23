@@ -457,7 +457,7 @@ html.low-motion #spirit { animation:none; }
       <button id="tGrey" type="button"><b>Empty the Grey</b><small>A separate game: sweep the fog away</small></button>
       <button id="tOnline" type="button"><b>Play online</b><small id="tOnlineSub"></small></button>
       <button id="tRank" type="button"><b>Rankings</b><small>See who has gone furthest</small></button>
-      <button id="tSettings" type="button"><b>Settings</b><small>Save, export, story, motion</small></button>
+      <button id="tSettings" type="button"><b>Settings</b><small>Sound, save, story, motion</small></button>
       <button id="tHow" type="button"><b>How to play</b></button>
     </nav>
   </div>
@@ -1573,7 +1573,7 @@ const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
 const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, intro:{}, token:"", online:false, username:"" };
+  const p = { qty:1, motion:"auto", rooms:{}, intro:{}, sfx:2, music:1, token:"", online:false, username:"" };
   try {
     const r = JSON.parse(localStorage.getItem(PKEY));
     if (r) {
@@ -1581,6 +1581,7 @@ const P = (function () {
       if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
       if (r.intro && typeof r.intro === "object") p.intro = r.intro;
+      for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
       if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
       if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
       p.online = r.online === true && !!p.token;
@@ -1981,6 +1982,8 @@ function showEnding(id) {
   });
 }
 function handle(e) {
+  const tune = { ach:"goal", vow:"goal", vowall:"clear", daily:"goal", dailyall:"clear", repelled:"repel", greyfield:"clear" }[e.type];
+  if (tune) sfx(tune);
   if (e.type === "greyfield") {
     toast(`Field ${e.field} emptied (+${e.ash} ash)`);
     greyNote(`Under the fog of field ${e.field}: ${e.memory}`);
@@ -2068,6 +2071,7 @@ function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
 function act(el) {
   const a = el.dataset.act, id = el.dataset.id, now = Date.now();
+  if (["gen", "click", "relic", "mem", "room", "boon", "ritual", "send", "claim"].indexOf(a) >= 0) sfx("buy");
   if (P.online) {
     const body = onlineBody(a, id);
     if (body === null) return;
@@ -2107,6 +2111,7 @@ function act(el) {
     case "export": exportSave(); break;
     case "import": importSave(); break;
     case "skip": S.skipStory = !S.skipStory; break;
+    case "sfx": case "music": P[a] = (P[a] + 1) % 4; saveP(); initAudio(); applyVolume(); sfx("buy"); break;
     case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
     case "ngplus": newGamePlusSheet(); break;
     case "reset": resetSheet(); break;
@@ -2406,6 +2411,8 @@ function menuHtml() {
   h += card({ act:"export", icon:"fragment", title:"Export save to clipboard" });
   h += card({ act:"import", icon:"fragment", title:"Import save" });
   h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
+  h += card({ act:"sfx", icon:"ritual", title:"Sound effects", cost:VOL_NAME[P.sfx] });
+  h += card({ act:"music", icon:"spirit", title:"Ambient sound", cost:VOL_NAME[P.music] });
   h += card({ act:"motion", icon:"sliders", title:"Low motion", desc:"Freezes the scene, stops particles and flashes. Follows your system setting unless switched on.", cost:P.motion === "on" ? "ON" : "System", costNote:lowMotion() ? "active" : "off" });
   if (P.online && !P.username) h += card({ act:"claimname", icon:"crown", title:"Create an account", desc:"Pick a name to join the Rankings and log in from other devices. Your progress stays." });
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
@@ -2697,10 +2704,11 @@ $("tabs").addEventListener("keydown", e => {
 $("edict").addEventListener("click", () => edictSheet());
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+function reap() { C.reap(S, Date.now()); sfx("reap"); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
 $("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
 function strike() {
   if (!S.hollow || modalOpen) return;
+  sfx("strike");
   if (P.online) { sendAction({ a:"strike" }); return; }
   if (C.strikeHollow(S, Date.now())) { sparkBurst(6); drain(); renderTop(); }
 }
@@ -2708,6 +2716,7 @@ $("hollow").addEventListener("pointerdown", e => { e.preventDefault(); strike();
 $("hollow").addEventListener("click", e => { if (e.detail === 0) strike(); });   // keyboard
 $("spirit").addEventListener("click", e => { if (e.detail === 0) catchSpirit(); });
 function catchSpirit() {
+  if (S.spirit) sfx("spirit");
   if (P.online) { sendAction({ a:"catch" }, b => { if (b.caught) toast(b.caught.kind === "souls" ? `The spirit gifts you ${C.fmt(b.caught.amount)} souls.` : b.caught.kind === "frenzy" ? "The spirit's blessing: souls/sec x7 for 30s." : "The spirit whispers: reaping power x20 for 15s."); sparkBurst(20); }); return; }
   const r = C.catchSpirit(S, Date.now());
   if (!r) return;
@@ -2801,6 +2810,7 @@ function greyHud() {
 }
 function greyStroke(p) {
   greyCursor = p;
+  if (C.greyBrush(C.greyState(S).reach, p).some(i => S.grey.cells[i] > "0")) sfx("sweep");
   if (P.online) { if (greyQueue.length < 90) greyQueue.push(p); C.sweep(S, [p], Date.now()); }
   else { C.sweep(S, [p], Date.now()); drain(); }
   greyHud();
@@ -2843,6 +2853,60 @@ $("greyCanvas").addEventListener("keydown", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);
+
+// ------------------------------------------------------------ sound (synthesized in the browser: no audio files)
+const VOL = [0, .25, .55, 1], VOL_NAME = ["Off", "Low", "Medium", "High"];
+let audio = null, sfxBus = null, musicBus = null, noiseBuf = null, lastSound = {};
+function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+  audio = new AC(); sfxBus = audio.createGain(); musicBus = audio.createGain(); sfxBus.connect(audio.destination); musicBus.connect(audio.destination);
+  noiseBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // ambience: a low open fifth that slowly swells, under a breath of filtered wind
+  [55, 82.4, 110.3].forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), lfo = audio.createOscillator(), depth = audio.createGain();
+    o.type = "sine"; o.frequency.value = f; g.gain.value = .07 / (i + 1); lfo.frequency.value = .05 + i * .03; depth.gain.value = .04 / (i + 1);
+    lfo.connect(depth); depth.connect(g.gain); o.connect(g); g.connect(musicBus); o.start(); lfo.start();
+  });
+  const wind = audio.createBufferSource(), lp = audio.createBiquadFilter(), wg = audio.createGain();
+  wind.buffer = noiseBuf; wind.loop = true; lp.type = "lowpass"; lp.frequency.value = 260; wg.gain.value = .09;
+  wind.connect(lp); lp.connect(wg); wg.connect(musicBus); wind.start();
+  applyVolume();
+}
+function applyVolume() { if (!audio) return; sfxBus.gain.value = VOL[P.sfx] * .6; musicBus.gain.value = VOL[P.music] * .7; }
+function tone(freq, dur, type, vol, slide, delay) {
+  const t = audio.currentTime + (delay || 0), o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur + .02);
+}
+function hiss(dur, freq, vol) {
+  const t = audio.currentTime, src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  src.buffer = noiseBuf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = .8;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t, Math.random() * .5); src.stop(t + dur + .02);
+}
+const SOUNDS = {
+  reap:() => tone(300 + Math.random() * 60, .09, "triangle", .25, .6),
+  buy:() => { tone(440, .08, "triangle", .2); tone(660, .12, "triangle", .2, 0, .06); },
+  strike:() => { hiss(.08, 900, .5); tone(120, .1, "square", .12, .5); },
+  repel:() => { tone(200, .35, "sawtooth", .15, .3); hiss(.3, 500, .4); },
+  spirit:() => [660, 880, 1320].forEach((f, i) => tone(f, .35, "sine", .2, 0, i * .08)),
+  sweep:() => hiss(.12, 1400 + Math.random() * 600, .22),
+  find:() => { tone(880, .2, "sine", .25); tone(1175, .3, "sine", .25, 0, .1); },
+  goal:() => [523, 659, 784].forEach((f, i) => tone(f, .25, "triangle", .2, 0, i * .09)),
+  clear:() => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, .5, "triangle", .2, 0, i * .1)),
+};
+const GAP = { reap:60, strike:50, sweep:90, find:150 };
+function sfx(name) {
+  if (!audio || !P.sfx) return;
+  const now = Date.now(); if (now - (lastSound[name] || 0) < (GAP[name] || 30)) return;
+  lastSound[name] = now; SOUNDS[name]();
+}
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, initAudio, { capture:true }));   // browsers only allow sound after a gesture
+document.addEventListener("visibilitychange", () => { if (audio) { if (document.hidden) audio.suspend(); else audio.resume(); } });
 
 // ------------------------------------------------------------ title menu
 let menuOpen = false;

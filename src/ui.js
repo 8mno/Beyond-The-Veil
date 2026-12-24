@@ -123,7 +123,7 @@ async function serverCall(method, path, body) {
   catch (e) { netError(null, e); return null; }
   finally { inflight--; }
 }
-const ERR_TEXT = { cannot_afford:"You cannot afford that.", cannot_buy:"You cannot buy that yet.", not_ready:"That is not ready yet.", too_fast:"Slow down a little.", no_spirit:"The spirit slipped away.", cannot_send:"That journey cannot start." };
+const ERR_TEXT = { too_early:"Reach field 8 first.", cannot_afford:"You cannot afford that.", cannot_buy:"You cannot buy that yet.", not_ready:"That is not ready yet.", too_fast:"Slow down a little.", no_spirit:"The spirit slipped away.", cannot_send:"That journey cannot start." };
 async function sendAction(body, onOk) {
   const r = await serverCall("POST", "/api/action", body);
   if (!r) return;
@@ -1214,6 +1214,7 @@ document.addEventListener("keydown", e => {
 let greyParts = [], greySeen = "", greyOpen = false, greyQueue = [], greyLast = -1, greyCursor = 0, greyBack = null, greyBackField = 0, greyBlob = null, greyRaf = 0, greyNoteTimer = 0;
 const GW = C.GREY_W, GH = C.GREY_H, CELL = 20;
 // The field is 18 x 24 cells. On a wide screen it is shown turned on its side (24 x 18); the rules are the same either way.
+let greyTab = "ash";
 let greyWide = false, greyScale = 1, greySeenField = 0;
 const viewW = () => greyWide ? GH : GW, viewH = () => greyWide ? GW : GH;
 const viewOf = i => greyWide ? [Math.floor(i / GW), i % GW] : [i % GW, Math.floor(i / GW)];
@@ -1286,8 +1287,11 @@ function greyDraw(ts) {
     if (p.life <= 0) { greyParts.splice(i, 1); continue; }
     x.globalAlpha = p.life; x.fillStyle = "#f1ecff"; x.beginPath(); x.arc(p.x, p.y, 1 + 2 * p.life, 0, 7); x.fill();
   }
+  if (g.vein) for (let i = 0; i < C.GREY_N; i++) if (g.cells[i] > "0" && C.greyVein(g, i)) {
+    const [vx, vy] = viewOf(i); x.globalAlpha = .85; x.fillStyle = "#e8894a"; x.fillRect(vx * CELL + 8, vy * CELL + 8, 4, 4);
+  }
   if (g.seer) {
-    const buried = C.greyBuried(g.field);
+    const buried = C.greyFindsFor(g);
     for (const key in buried) if (g.cells[+key] > "0") {
       const [vx, vy] = viewOf(+key); x.globalAlpha = still ? .7 : .35 + .45 * Math.abs(Math.sin(ts / 420 + +key));
       x.fillStyle = "#ffd97a"; x.beginPath(); x.arc(vx * CELL + 10, vy * CELL + 10, 3.5, 0, 7); x.fill();
@@ -1304,15 +1308,42 @@ function greyHud() {
   const g = C.greyState(S);
   $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
   $("greySub").textContent = `Field ${g.field}: ${C.GREY_SHAPE_NAMES[C.greyShape(g.field)]} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
-  const box = $("greyUps");
-  for (const id in C.GREY_UPGRADES) {
-    const up = C.GREY_UPGRADES[id], cost = up.costs[g[id]];
+  const shrine = $("greyTabEmber"), reborn = $("greyRebirth");
+  shrine.hidden = !g.rebirths;
+  if (!g.rebirths) greyTab = "ash";
+  const ready = Object.entries(C.GREY_PERMS).filter(([id, u]) => u.costs[g[id]] != null && g.embers >= u.costs[g[id]]).length;
+  shrine.textContent = `Ember shrine · ${g.embers}` + (ready ? ` (${ready} ready)` : "");
+  shrine.setAttribute("aria-pressed", String(greyTab === "ember")); $("greyTabAsh").setAttribute("aria-pressed", String(greyTab === "ash"));
+  const gain = C.greyEmbers(g);
+  reborn.hidden = !g.rebirths && g.field < C.GREY_REBIRTH_AT - 3; reborn.disabled = !gain;
+  reborn.textContent = gain ? `Be reborn: +${gain} embers` : `Rebirth at field ${C.GREY_REBIRTH_AT}`;
+  const box = $("greyUps"), table = greyTab === "ember" ? C.GREY_PERMS : C.GREY_UPGRADES, unit = greyTab === "ember" ? "embers" : "ash";
+  if (box.dataset.tab !== greyTab) { box.dataset.tab = greyTab; box.textContent = ""; box.scrollLeft = 0; }
+  // what this field has opened, plus a glimpse of the next thing still to come
+  const next = Math.min(...Object.values(table).filter(u => u.need > g.best).map(u => u.need));
+  for (const id in table) {
+    const up = table[id], cost = up.costs[g[id]], locked = up.need > g.best;
     let btn = box.querySelector(`[data-up="${id}"]`);
+    if (locked && up.need !== next) { if (btn) btn.remove(); continue; }
     if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.dataset.up = id; btn.id = "grey-" + id; box.appendChild(btn); }
-    const html = `<b>${up.name}</b><small>${up.desc}</small><span>${cost == null ? "Max" : `${g[id]}/${up.costs.length} · ${cost} ash`}</span>`;
+    const html = locked ? `<b>Something stirs</b><small>Deeper in the fog</small><span>Reach field ${up.need}</span>`
+      : `<b>${up.name}</b><small>${up.desc}</small><span>${cost == null ? "Max" : `${g[id]}/${up.costs.length} · ${cost} ${unit}`}</span>`;
     if (btn.dataset.h !== html) { btn.dataset.h = html; btn.innerHTML = html; }
-    btn.disabled = cost == null || g.ash < cost;
+    btn.disabled = locked || cost == null || (greyTab === "ember" ? g.embers : g.ash) < cost;
   }
+}
+function askRebirth() {
+  const g = C.greyState(S), gain = C.greyEmbers(g);
+  if (!gain) return;
+  showModal({ kicker:"Empty the Grey", title:"Let the Grey return?",
+    html:`<p class="sheet-line">The fog closes over field 1 again. You give up your <b>field, ash and upgrades</b> and gain <b>${gain} embers</b> to spend on things you keep for good.</p><p class="sheet-line dim small">Keepsakes, trophies and embers stay. Going deeper before you return pays more.</p>`,
+    buttons:[{ label:"Not yet", cls:"plain" }, { label:"Be reborn", cls:"primary plain", fn:doRebirth }], esc:0, focus:0 });
+}
+function doRebirth() {
+  const after = () => { greyTab = "ember"; greyLast = -1; greyParts.length = 0; sfx("clear"); greyNote("The fog returns. You remember a little more than before."); greyHud(); };
+  greyQueue.length = 0;
+  if (P.online) sendAction({ a:"greyrebirth" }, after);
+  else if (C.greyRebirth(S)) { save(); after(); }
 }
 async function greyRecords() {
   const g = C.greyState(S);
@@ -1321,9 +1352,9 @@ async function greyRecords() {
   let board = P.online ? "" : `<p class="sheet-line dim small">Play online to appear on the Grey's leaderboard.</p>`;
   if (P.online) {
     const r = await serverCall("GET", "/api/leaderboard/grey");
-    board = r && r.body.ok ? `<h4>Leaderboard</h4>` + (r.body.top.length ? r.body.top.map(x => `<p class="sheet-line">${x.rank}. <b>${esc(x.name)}</b>${x.you ? " (you)" : ""} · field ${x.field} · ${x.cleared} cells</p>`).join("") : `<p class="sheet-line dim">No one is ranked yet.</p>`) : `<p class="sheet-line dim">The leaderboard did not answer.</p>`;
+    board = r && r.body.ok ? `<h4>Leaderboard</h4>` + (r.body.top.length ? r.body.top.map(x => `<p class="sheet-line">${x.rank}. <b>${esc(x.name)}</b>${x.you ? " (you)" : ""} · field ${x.field} · reborn ${x.rebirths || 0} · ${x.cleared} cells</p>`).join("") : `<p class="sheet-line dim">No one is ranked yet.</p>`) : `<p class="sheet-line dim">The leaderboard did not answer.</p>`;
   }
-  showModal({ kicker:"Empty the Grey", title:"Records", html:`<p class="sheet-line">${g.cleared} cells cleared</p><p class="sheet-line small">${keep}</p>${tro}${board}` });
+  showModal({ kicker:"Empty the Grey", title:"Records", html:`<p class="sheet-line">${g.cleared} cells cleared · deepest field ${g.best} · reborn ${g.rebirths} times</p><p class="sheet-line small">${keep}</p>${tro}${board}` });
 }
 function greyStroke(p) {
   greyCursor = p;
@@ -1366,10 +1397,14 @@ $("greyCanvas").addEventListener("keydown", e => {
 $("greyUps").addEventListener("click", e => {
   const b = e.target.closest("[data-up]"); if (!b || b.disabled) return;
   const id = b.dataset.up;
-  if (P.online) sendAction({ a:"greyup", id }, () => { sfx("buy"); greyHud(); });
-  else if (C.greyBuy(S, id)) { sfx("buy"); save(); greyHud(); }
+  const ember = greyTab === "ember";
+  if (P.online) sendAction({ a:ember ? "greyperm" : "greyup", id }, () => { sfx("buy"); greyHud(); });
+  else if (ember ? C.greyPerm(S, id) : C.greyBuy(S, id)) { sfx("buy"); save(); greyHud(); }
 });
 $("greyRecords").addEventListener("click", greyRecords);
+$("greyRebirth").addEventListener("click", askRebirth);
+$("greyTabAsh").addEventListener("click", () => { greyTab = "ash"; greyHud(); });
+$("greyTabEmber").addEventListener("click", () => { greyTab = "ember"; greyHud(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);

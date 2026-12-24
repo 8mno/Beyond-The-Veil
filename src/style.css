@@ -97,6 +97,11 @@ html.low-motion #hollow { animation:none; }
 #greyNote { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); width:min(92%,420px); padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; background:rgba(20,16,27,.95); color:var(--lav); font:italic 14px var(--serif); pointer-events:none; }
 .grey-ups { width:min(1400px,100%); display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; scrollbar-width:thin; }
 .grey-ups button { flex:1 0 148px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.grey-bar { width:min(520px,100%); display:flex; gap:8px; justify-content:center; font-size:12px; }
+.grey-bar button { flex:1; min-height:44px; border:1px solid var(--edge-strong); border-radius:8px; background:#1C1724; padding:4px 8px; }
+.grey-bar button[hidden] { display:none; }
+.grey-bar button[aria-pressed="true"] { border-color:var(--gold); color:var(--gold); }
+.grey-bar button:disabled { opacity:.55; }
 .grey-ups small { color:var(--lav); font-size:10px; }
 .grey-ups span { color:var(--gold); }
 .grey-ups button:disabled { opacity:.55; }

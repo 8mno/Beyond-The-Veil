@@ -39,6 +39,18 @@ for (let f = 1; f <= 10; f++) { const b = C.greyBuried(f), keys = Object.keys(b)
 { const q = C.newState(); C.greyState(q); q.grey.field = 2; q.grey.cells = "1".repeat(C.GREY_N); const L = C.deserialize(C.serialize(q)); ok(L.grey.cells[0] === "0" && L.grey.cells[mid] === "1", "cells outside the shape are dropped on load"); }
 { const q = C.newState(); C.greyState(q); q.grey.field = 2; q.grey.cells = Array.from({ length:C.GREY_N }, (_, i) => C.greyInside(2, i) ? "1" : "0").join(""); ok(C.greyProgress(q) === 0, "a shaped field starts at zero"); }
 ok(C.GREY_TROPHIES.filter(x => x.check(C.greyState(C.newState()))).length === 0, "no trophies at the start");
+{ const q = C.newState(), g = C.greyState(q);
+  g.ash = 1e6; ok(!C.greyBuy(q, "burst") && C.greyBuy(q, "reach"), "deeper upgrades stay shut until that field");
+  g.field = 7; g.best = 7; ok(C.greyEmbers(g) === 0 && C.greyRebirth(q) === 0 && C.greyBuy(q, "burst"), "no rebirth before field 8");
+  g.field = 20; g.best = 20; g.found.ring = 3; const gain = C.greyEmbers(g);
+  ok(gain > 0 && C.greyRebirth(q) === gain, "rebirth pays embers");
+  const n = q.grey; ok(n.field === 1 && n.ash === 0 && n.reach === 0 && n.burst === 0 && n.embers === gain && n.rebirths === 1 && n.best === 20 && n.found.ring === 3, "it resets the life and keeps what was earned");
+  n.embers = 1000; ok(!C.greyPerm(q, "toString") && C.greyPerm(q, "memory") && n.lantern === 1 && C.greyPerm(q, "finds") && Object.keys(C.greyFindsFor(n)).length === 6 && C.greyPerm(q, "dowry"), "embers buy lasting things");
+  const L = C.deserialize(C.serialize(q)); ok(L.grey.embers === n.embers && L.grey.rebirths === 1 && L.grey.memory === 1 && L.grey.best === 20, "rebirth is saved");
+  n.field = 9; ok(C.greyRebirth(q) > 0 && q.grey.memory === 1 && q.grey.lantern === 1 && q.grey.ash === 1500, "the next life starts with them"); }
+{ const q = C.newState(), g = C.greyState(q); g.burst = 3; const all = Array.from({ length:C.GREY_N }, (_, i) => i);
+  let cell = all.find(i => ((i * 3571 + 1237) % 991) % 100 < 15 && i % C.GREY_W > 0 && i % C.GREY_W < C.GREY_W - 1); C.sweep(q, [cell], t); ok(q.grey.cleared > 5, "a burst clears past the brush"); }
+{ const q = C.newState(), g = C.greyState(q); g.ghost = 2; C.tickGrey(q, 5, t); ok(q.grey.cleared > 0, "the Pale Reaper sweeps on its own"); }
 
 (async () => {
   const fs = require("fs"), os = require("os"), path = require("path");
@@ -56,6 +68,7 @@ ok(C.GREY_TROPHIES.filter(x => x.check(C.greyState(C.newState()))).length === 0,
   ok((await act({ a:"sweep", pts:many })).error === "too_fast", "server rate limits strokes");
   now += 1000; ok((await act({ a:"sweep", pts:[mid] })).ok, "strokes refill");
   ok((await act({ a:"greyup", id:"reach" })).error === "cannot_afford", "server checks upgrade price");
+  ok((await act({ a:"greyrebirth" })).error === "too_early" && (await act({ a:"greyperm", id:"kindle" })).error === "cannot_afford", "server checks rebirth and embers");
   await fetch(base + "/api/account", { method:"POST", headers:{ Authorization:"Bearer " + reg.token, "Content-Type":"application/json" }, body:JSON.stringify({ username:"Sweeper", password:"long enough pw" }) });
   now += 60000;
   const lb = await (await fetch(base + "/api/leaderboard/grey")).json(); ok(lb.ok && lb.top[0].name === "Sweeper" && lb.top[0].cleared > 0, "the Grey has its own leaderboard");

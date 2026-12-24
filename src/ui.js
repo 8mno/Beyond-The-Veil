@@ -1308,17 +1308,22 @@ function greyHud() {
   const g = C.greyState(S);
   $("greyPct").textContent = (Math.floor(C.greyProgress(S) * 1000) / 10).toFixed(1) + "%";
   $("greySub").textContent = `Field ${g.field}: ${C.GREY_SHAPE_NAMES[C.greyShape(g.field)]} · ${g.ash} ash` + (C.greyDepth(g.field) > 1 ? ` · fog ${C.greyDepth(g.field)} deep` : "");
-  const shrine = $("greyTabEmber"), reborn = $("greyRebirth");
+  const readyIn = (table, have) => Object.entries(table).filter(([id, u]) => g.best >= (u.need || 1) && u.costs[g[id]] != null && have >= u.costs[g[id]]).length;
+  const shrine = $("greyTabEmber"), reborn = $("greyRebirth"), shop = $("greyShop");
   shrine.hidden = !g.rebirths;
   if (!g.rebirths) greyTab = "ash";
-  const ready = Object.entries(C.GREY_PERMS).filter(([id, u]) => u.costs[g[id]] != null && g.embers >= u.costs[g[id]]).length;
-  shrine.textContent = `Ember shrine · ${g.embers}` + (ready ? ` (${ready} ready)` : "");
+  const ash = readyIn(C.GREY_UPGRADES, g.ash), ember = g.rebirths ? readyIn(C.GREY_PERMS, g.embers) : 0, gain = C.greyEmbers(g);
+  shop.textContent = "Upgrades" + (ash + ember ? ` · ${ash + ember} ready` : "") + (gain ? " · rebirth open" : "");
+  shop.classList.toggle("ready", !!(ash + ember));
+  if ($("greyPanel").hidden) return;
+  $("greyPurse").textContent = `${g.ash} ash` + (g.rebirths ? ` · ${g.embers} embers` : "");
+  $("greyTabAsh").textContent = "Upgrades" + (ash ? ` (${ash})` : "");
+  shrine.textContent = "Ember shrine" + (ember ? ` (${ember})` : "");
   shrine.setAttribute("aria-pressed", String(greyTab === "ember")); $("greyTabAsh").setAttribute("aria-pressed", String(greyTab === "ash"));
-  const gain = C.greyEmbers(g);
   reborn.hidden = !g.rebirths && g.field < C.GREY_REBIRTH_AT - 3; reborn.disabled = !gain;
   reborn.textContent = gain ? `Be reborn: +${gain} embers` : `Rebirth at field ${C.GREY_REBIRTH_AT}`;
   const box = $("greyUps"), table = greyTab === "ember" ? C.GREY_PERMS : C.GREY_UPGRADES, unit = greyTab === "ember" ? "embers" : "ash";
-  if (box.dataset.tab !== greyTab) { box.dataset.tab = greyTab; box.textContent = ""; box.scrollLeft = 0; }
+  if (box.dataset.tab !== greyTab) { box.dataset.tab = greyTab; box.textContent = ""; box.scrollTop = 0; }
   // what this field has opened, plus a glimpse of the next thing still to come
   const next = Math.min(...Object.values(table).filter(u => u.need > g.best).map(u => u.need));
   for (const id in table) {
@@ -1344,6 +1349,11 @@ function doRebirth() {
   greyQueue.length = 0;
   if (P.online) sendAction({ a:"greyrebirth" }, after);
   else if (C.greyRebirth(S)) { save(); after(); }
+}
+function showGreyPanel(open) {
+  $("greyPanel").hidden = !open;
+  for (const el of $("greyMode").children) if (el.id !== "greyPanel") el.inert = open;
+  if (open) { greyHud(); $("greyPanelClose").focus(); }
 }
 async function greyRecords() {
   const g = C.greyState(S);
@@ -1376,7 +1386,7 @@ function openGrey() {
   greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
 }
 function closeGrey() {
-  greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; $("title").inert = false; save(); titleRefresh(); $("tGrey").focus();
+  showGreyPanel(false); greyOpen = false; cancelAnimationFrame(greyRaf); $("greyMode").hidden = true; $("title").inert = false; save(); titleRefresh(); $("tGrey").focus();
 }
 async function flushSweep() {
   if (!P.online || !greyQueue.length || inflight) return;
@@ -1405,7 +1415,10 @@ $("greyRecords").addEventListener("click", greyRecords);
 $("greyRebirth").addEventListener("click", askRebirth);
 $("greyTabAsh").addEventListener("click", () => { greyTab = "ash"; greyHud(); });
 $("greyTabEmber").addEventListener("click", () => { greyTab = "ember"; greyHud(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) closeGrey(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && greyOpen && !modalOpen) { if ($("greyPanel").hidden) closeGrey(); else { showGreyPanel(false); $("greyShop").focus(); } } });
+$("greyShop").addEventListener("click", () => showGreyPanel(true));
+$("greyPanelClose").addEventListener("click", () => { showGreyPanel(false); $("greyShop").focus(); });
+$("greyPanel").addEventListener("click", e => { if (e.target === $("greyPanel")) showGreyPanel(false); });
 setInterval(greyHud, 300);
 setInterval(flushSweep, 400);
 

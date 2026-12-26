@@ -91,6 +91,7 @@ function createServer(opts) {
   let boardCache = { at:0, rows:[] };
   function leaderboard(now) {
     if (now - boardCache.at < 30e3) return boardCache.rows;
+    /** @type {any[]} */
     const rows = [];
     for (const f of fs.readdirSync(dataDir).filter(f => f.endsWith(".json"))) {
       try {

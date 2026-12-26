@@ -10,7 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: npm install --no-save jsdom
+      - run: npm install --no-save jsdom typescript@5.9.3 @types/node@22
+      - name: Type check (engine and server)
+        run: npx tsc -p .
       - name: Built index.html is up to date
         run: python3 build.py && git diff --exit-code index.html
       - run: node test_saves.js

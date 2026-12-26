@@ -18,6 +18,9 @@ const P = (function () {
       if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
       if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
       if (r.intro && typeof r.intro === "object") p.intro = r.intro;
+      if (r.counted && typeof r.counted === "object") p.counted = r.counted;
+      if (typeof r.firstDay === "string") p.firstDay = r.firstDay;
+      if (r.noCount === true) p.noCount = true;
       for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
       if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
       if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
@@ -176,6 +179,27 @@ function serverUrl() {
   const h = location.hostname;
   const o = (h === "localhost" || h === "127.0.0.1") && typeof window.__VEIL_SERVER === "string" ? window.__VEIL_SERVER : "";
   return (o || DEFAULT_SERVER).replace(/\/+$/, "");
+}
+// Anonymous milestone counts, to learn where new players stop. Each is sent once per device, with nothing that says who.
+function mayCount() {
+  const local = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && typeof window.__VEIL_SERVER === "string";
+  return !P.noCount && !navigator.globalPrivacyControl && navigator.doNotTrack !== "1" && (local || location.hostname === "8mno.github.io");
+}
+function count(name) {
+  if (!mayCount() || (P.counted || {})[name]) return;
+  (P.counted = P.counted || {})[name] = 1; saveP();
+  api("POST", "/api/event", { e:name }).catch(() => {});             // never worth bothering the player about
+}
+let playedMs = 0;
+function countWatch(ms) {
+  if (!document.hidden) playedMs += ms;
+  if (S.clicks > 0) count("reap");
+  if (Object.values(S.owned).some(n => n > 0)) count("harvester");
+  if (S.stats.ascensions > 0) count("rebirth");
+  if (S.grey && S.grey.field > 1) count("greyfield");
+  if (S.grey && S.grey.rebirths > 0) count("greyrebirth");
+  if (playedMs >= 5 * 60e3) count("min5");
+  if (playedMs >= 15 * 60e3) count("min15");
 }
 const PRIVACY_LINK = `<a href="privacy.html" target="_blank" rel="noopener" style="color:var(--gold)">Privacy note</a>`;
 const AUTH_ERR = { invalid_code:"That name and recovery code do not match.", bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
@@ -613,6 +637,7 @@ function act(el) {
     case "claimname": claimSheet(); break;
     case "logout": doLogout(); return;
     case "newcode": newCodeSheet(); break;
+    case "counting": P.noCount = !P.noCount; saveP(); renderTab(true); break;
     case "delaccount": deleteSheet(); break;
     case "privacy": window.open("privacy.html", "_blank", "noopener"); break;
     case "gooffline": goOffline(); break;
@@ -915,6 +940,7 @@ function menuHtml() {
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
   if (P.online && P.username) h += card({ act:"newcode", icon:"lock", title:"New recovery code", desc:"For if you forget your password. Replaces the old one." });
   if (P.online) h += card({ act:"delaccount", icon:"lock", title:"Delete my account", desc:"Erases your server progress and your name on the Rankings. Cannot be undone." });
+  h += card({ act:"counting", icon:"sliders", title:"Anonymous play counts", desc:"Counts milestones like a first rebirth, never who you are.", cost:P.noCount ? "OFF" : "ON" });
   h += card({ act:"privacy", icon:"fragment", title:"Privacy", desc:"What the game stores, and how to delete it." });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
   else if (P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
@@ -1410,6 +1436,7 @@ function greyPointer(e) {
   if (p !== greyLast) { greyLast = p; greyStroke(p); }
 }
 function openGrey() {
+  count("grey");
   C.greyState(S); $("title").inert = true; greyOpen = true; greyLast = -1; greyCursor = Math.floor(GH / 2) * GW + Math.floor(GW / 2);
   $("greyMode").hidden = false; document.body.style.overflow = "hidden"; sizeGrey();
   greyHud(); greyRaf = requestAnimationFrame(greyDraw); $("greyCanvas").focus();
@@ -1525,7 +1552,7 @@ function closeTitle() {
   menuOpen = false; $("title").hidden = true; $("app").inert = false; document.body.style.overflow = ""; drain(); renderTab(true); renderTop();
 }
 function goTab(id) { closeTitle(); setTab(id); const el = $("side"); if (el.scrollIntoView) el.scrollIntoView(); }
-$("tPlay").addEventListener("click", () => { closeTitle(); $("reap").focus(); });
+$("tPlay").addEventListener("click", () => { count("begin"); closeTitle(); $("reap").focus(); });
 $("tGrey").addEventListener("click", openGrey);                              // the menu stays underneath; Back returns to it
 $("tOnline").addEventListener("click", () => { if (P.online) goTab("menu"); else if (P.token) { goOnline(); titleRefresh(); } else connectSheet(); });
 $("tRank").addEventListener("click", () => { if (P.online) goTab("rankings"); else connectSheet(); });
@@ -1541,7 +1568,7 @@ setInterval(() => {
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
-  drain(); if (!menuOpen) watchTick(); introWatch(); renderTop();   // idle-game pop-ups wait until you leave the title screen
+  countWatch(100); drain(); if (!menuOpen) watchTick(); introWatch(); renderTop();   // idle-game pop-ups wait until you leave the title screen
 }, 100);
 setInterval(() => renderTab(false), 250);
 setInterval(save, 15000);
@@ -1568,6 +1595,9 @@ resetWatch();
 if (P.online) syncState();
 renderTop(); renderTab(true);
 openTitle();
+const today = new Date().toISOString().slice(0, 10);
+if (!P.firstDay) { P.firstDay = today; saveP(); } else if (today > P.firstDay) count("return");
+count("load");
 if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");

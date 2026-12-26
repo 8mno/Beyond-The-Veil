@@ -15,6 +15,7 @@ function createServer(opts) {
   opts = opts || {};
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(__dirname, "data");
   const origin = opts.allowedOrigin || process.env.ALLOWED_ORIGIN || "*";
+  const adminKey = opts.adminKey || process.env.ADMIN_KEY || "";
   const clock = opts.clock || Date.now;
   fs.mkdirSync(dataDir, { recursive:true });
 
@@ -42,6 +43,15 @@ function createServer(opts) {
     try { const d = JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); if (d.username) names.set(d.username, d.id); } catch (e) { /* skip unreadable file */ }
   }
   const RESERVED = new Set(["admin", "administrator", "moderator", "mod", "system", "server", "support", "warden", "vael", "null", "undefined", "root"]);
+  // A short list on purpose: long ones catch innocent names. The owner can remove anything that slips through.
+  const BLOCKED = ["fuck", "shit", "cunt", "nigger", "nigga", "faggot", "retard", "rapist", "hitler", "whore", "slut", "porn", "penis", "vagina", "kike", "chink"];
+  const LEET = { 0:"o", 1:"i", 3:"e", 4:"a", 5:"s", 7:"t" };
+  const offensive = name => { const n = name.toLowerCase().replace(/_/g, "").replace(/[013457]/g, c => LEET[c]); return BLOCKED.some(w => n.includes(w)); };
+  function removeAccount(p) {
+    if (p.username) names.delete(p.username);
+    players.delete(p.id); try { fs.unlinkSync(fileOf(p.id)); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    boardCache.at = 0;
+  }
   function checkCreds(username, password) {
     if (typeof username !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(username)) return "bad_username";
     if (RESERVED.has(username.toLowerCase())) return "reserved_username";
@@ -57,7 +67,7 @@ function createServer(opts) {
   }
   function newSession(p) { const secret = crypto.randomBytes(32).toString("hex"); p.tokens = p.tokens.concat(hash(secret)).slice(-5); return p.id + "." + secret; }
   function claimName(p, username, password) {
-    const err = checkCreds(username, password); if (err) return err;
+    const err = checkCreds(username, password) || (offensive(username) ? "reserved_username" : null); if (err) return err;
     const key = username.toLowerCase(); if (names.has(key)) return "username_taken";
     if (p.username) return "already_has_account";
     p.username = key; p.display = username; p.pw = hashPw(password); names.set(key, p.id); return null;
@@ -267,6 +277,29 @@ function createServer(opts) {
         if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });
         const e = claimName(p, body.username, body.password); if (e) return send(res, e === "username_taken" ? 409 : 400, { ok:false, error:e });
         const recovery = newCode(p); persist(p); boardCache.at = 0; send(res, 200, { ok:true, username:p.display, recovery });
+      });
+    }
+    if (req.method === "POST" && url === "/api/delete-account") {     // signed in; named accounts confirm with their password
+      const p = auth(req); if (!p) return send(res, 401, { ok:false, error:"unauthorized" });
+      return readBody(req, (err, body) => {
+        if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });
+        if (p.username) {
+          const key = "u:" + p.username;
+          if (tooManyFails(key, now, 5)) return send(res, 429, { ok:false, error:"rate_limited" });
+          if (typeof body.password !== "string" || !checkPw(body.password.slice(0, 72), p.pw)) { addFail(key, now); return send(res, 403, { ok:false, error:"invalid_login" }); }
+        }
+        removeAccount(p); send(res, 200, { ok:true });
+      });
+    }
+    if (req.method === "POST" && url === "/api/admin/remove") {       // off unless the owner sets a long ADMIN_KEY
+      return readBody(req, (err, body) => {
+        const ip = ipOf(req), key = adminKey;
+        if (key.length < 24) return send(res, 404, { ok:false, error:"not_found" });
+        if (tooManyFails("a:" + ip, now, 5)) return send(res, 429, { ok:false, error:"rate_limited" });
+        if (err || !body || typeof body.key !== "string" || !sameHash(hash(body.key), hash(key))) { addFail("a:" + ip, now); return send(res, 403, { ok:false, error:"forbidden" }); }
+        const id = names.get(String(body.username || "").toLowerCase()), p = id ? load(id) : null;
+        if (!p) return send(res, 404, { ok:false, error:"no_account" });
+        removeAccount(p); send(res, 200, { ok:true });
       });
     }
     if (req.method === "POST" && url === "/api/logout") {

@@ -51,6 +51,9 @@ srv.listen(0, "127.0.0.1", async () => {
     $("recUser").value = "Moonlit"; $("recIn").value = fresh; $("recPass").value = "a brand new password"; btn("Reset password").click(); await sleep(900);
     assert.ok($("recCode") && $("recCode").value !== fresh); await closeStory();
     assert.ok($("modal").hidden && prefs().online === true && prefs().username === "Moonlit"); ok("Forgot password resets it, signs in and shows the next code");
+    click(w.document.querySelector('[data-tab="menu"]')); await sleep(300); click(w.document.querySelector('[data-act="delaccount"]')); await sleep(100);
+    $("delPass").value = "a brand new password"; btn("Delete for good").click(); await sleep(900);
+    assert.ok(prefs().online === false && !prefs().token && !prefs().username); ok("Delete my account erases it and returns to the offline save");
     assert.deepStrictEqual(errors, []); ok("no runtime errors"); console.log(n + " account UI checks passed"); srv.close(); process.exit(0);
   } catch (e) { console.error("FAIL:", e.message); srv.close(); process.exit(1); }
 });

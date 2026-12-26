@@ -177,6 +177,7 @@ function serverUrl() {
   const o = (h === "localhost" || h === "127.0.0.1") && typeof window.__VEIL_SERVER === "string" ? window.__VEIL_SERVER : "";
   return (o || DEFAULT_SERVER).replace(/\/+$/, "");
 }
+const PRIVACY_LINK = `<a href="privacy.html" target="_blank" rel="noopener" style="color:var(--gold)">Privacy note</a>`;
 const AUTH_ERR = { invalid_code:"That name and recovery code do not match.", bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
 const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
@@ -185,7 +186,7 @@ function connectSheet() {
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
       `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" value="${esc(P.username)}" style="${FIELD}"></p>` +
       `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` +
-      `<p class="sheet-line dim small">There is no email. When you create an account you get a recovery code: keep it, it is the only way back in if you forget your password.</p>`,
+      `<p class="sheet-line dim small">There is no email. When you create an account you get a recovery code: keep it, it is the only way back in if you forget your password. ${PRIVACY_LINK}</p>`,
     buttons:[{ label:"Log in", cls:"primary plain", keep:true, fn:() => doConnect("login") }, { label:"Create account", cls:"plain", keep:true, fn:() => doConnect("signup") },
       { label:"Play as guest (not ranked)", cls:"plain", keep:true, fn:() => doConnect("guest") }, { label:"Forgot password?", cls:"plain", fn:recoverSheet }, { label:"Cancel", cls:"plain" }], esc:4, focus:0,
   });
@@ -215,7 +216,7 @@ function claimSheet() {
     html:`<p class="sheet-line">Your current progress stays. Choosing a name puts you on the Rankings tab and lets you log in from another device.</p>` +
       `<p class="sheet-line"><label for="accUser">Username</label><br><input id="accUser" autocomplete="username" maxlength="16" style="${FIELD}"></p>` +
       `<p class="sheet-line"><label for="accPass">Password</label><br><input id="accPass" type="password" autocomplete="new-password" maxlength="72" style="${FIELD}"></p>` +
-      `<p class="sheet-line dim small">No email, so no password reset.</p>`,
+      `<p class="sheet-line dim small">There is no email. You will get a recovery code: keep it, it is the only way back in if you forget your password. ${PRIVACY_LINK}</p>`,
     buttons:[{ label:"Create account", cls:"primary plain", keep:true, fn:doClaim }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
   });
   setTimeout(() => { const i = $("accUser"); if (i) i.focus(); }, 0);
@@ -264,6 +265,19 @@ function newCodeSheet() {
       nextModal(); codeSheet(r.body.recovery);
     } }, { label:"Cancel", cls:"plain" }], esc:1, focus:0,
   });
+}
+function deleteSheet() {
+  showModal({
+    kicker:"Account", title:"Delete your account?",
+    html:`<p class="sheet-line">Your server progress${P.username ? " and your name on the Rankings" : ""} will be erased for good. Your offline save on this device stays.</p>` +
+      (P.username ? `<p class="sheet-line"><label for="delPass">Your password</label><br><input id="delPass" type="password" autocomplete="current-password" maxlength="72" style="${FIELD}"></p>` : ""),
+    buttons:[{ label:"Keep my account", cls:"primary plain" }, { label:"Delete for good", cls:"plain", keep:true, fn:doDelete }], esc:0, focus:0,
+  });
+}
+async function doDelete() {
+  const r = await serverCall("POST", "/api/delete-account", { password:$("delPass") ? $("delPass").value : "" });
+  if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
+  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online; P.token = ""; P.username = ""; P.online = false; saveP(); if (wasOn) { S = loadGame(); lastHtml = ""; resetWatch(); } board = null; renderTab(true); renderTop(); toast("Account deleted.");
 }
 async function doLogout() {
   await serverCall("POST", "/api/logout", {});
@@ -599,6 +613,8 @@ function act(el) {
     case "claimname": claimSheet(); break;
     case "logout": doLogout(); return;
     case "newcode": newCodeSheet(); break;
+    case "delaccount": deleteSheet(); break;
+    case "privacy": window.open("privacy.html", "_blank", "noopener"); break;
     case "gooffline": goOffline(); break;
     case "goonline": goOnline(); break;
   }
@@ -898,6 +914,8 @@ function menuHtml() {
   if (P.online && !P.username) h += card({ act:"claimname", icon:"crown", title:"Create an account", desc:"Pick a name to join the Rankings and log in from other devices. Your progress stays." });
   if (P.online && P.username) h += card({ act:"logout", icon:"door", title:`Signed in as ${esc(P.username)}`, desc:"Log out and return to your offline save.", cost:"Log out" });
   if (P.online && P.username) h += card({ act:"newcode", icon:"lock", title:"New recovery code", desc:"For if you forget your password. Replaces the old one." });
+  if (P.online) h += card({ act:"delaccount", icon:"lock", title:"Delete my account", desc:"Erases your server progress and your name on the Rankings. Cannot be undone." });
+  h += card({ act:"privacy", icon:"fragment", title:"Privacy", desc:"What the game stores, and how to delete it." });
   if (P.online) h += card({ act:"gooffline", icon:"door", title:"Online: connected", desc:"Your progress lives on the server and cannot be edited here. Switch to your offline save.", cost:"ON" });
   else if (P.token) h += card({ act:"goonline", icon:"door", title:"Go back online", desc:"Resume your server account.", cost:"OFF" });
   else h += card({ act:"online", icon:"door", title:"Play online (server)", desc:"Cheat-resistant: the server keeps your progress. Log in or create an account, no address needed.", cost:"Connect" });

@@ -22,6 +22,8 @@ No dependencies (Node 18+). Needs a host that can run a Node process and keep a 
 | `POST /api/login` | `{username, password}` returns a new session token; 5 wrong tries per name or 20 per address locks for 15 minutes |
 | `POST /api/recover` | `{username, code, password}` sets a new password with the recovery code, signs out other devices and returns a new code; rate limited like login |
 | `POST /api/recovery-code` | signed in, `{password}`: replaces the recovery code |
+| `POST /api/delete-account` | signed in, `{password}` (guests need none): erases the account |
+| `POST /api/admin/remove` | `{key, username}`: removes an account; disabled unless `ADMIN_KEY` (24+ characters) is set |
 | `POST /api/logout` | revokes only the calling session (up to 5 sessions per account) |
 | `GET /api/me` | the signed-in username |
 | `GET /api/leaderboard` | public top 50 by New Game+, endings, cycle, lifetime souls. Only accounts with a username appear. Cached 30 s. |

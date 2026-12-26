@@ -5,7 +5,8 @@
   "description": "Beyond the Veil. The game is static (index.html); the optional authoritative server is server/server.js.",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node test_saves.js && node test_server.js"
+    "test": "node test_saves.js && node test_server.js",
+    "check": "npx -p typescript@5.9.3 tsc -p ."
   },
   "engines": { "node": ">=18" }
 }

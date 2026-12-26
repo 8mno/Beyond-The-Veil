@@ -482,6 +482,7 @@ const GREY_PERMS = {
   edge:   { name:"Grave Steel",    desc:"Start with a keen edge",           costs:[150] },
 };
 const GREY_REBIRTH_AT = 8;
+const GREY_WISPS = 6;
 const GREY_FINDS = [
   { id:"ring",   name:"Widow's Ring",   ash:40,  weight:30 },
   { id:"locket", name:"Silver Locket",  ash:50,  weight:25 },
@@ -559,6 +560,9 @@ function greyHit(S, idxs, layers) {
   for (const i of idxs) cut(i, layers);
   const direct = done0.length;                          // a burst never sets off another
   for (let k = 0; k < direct; k++) if (greyBursts(g, done0[k])) for (const j of greyBrush(1, done0[k])) cut(j, 1);
+  // the last few wisps are hard to hunt down, so they go on their own
+  const rest = []; for (let i = 0; i < GREY_N; i++) if (a[i] > "0") rest.push(i);
+  if (done0.length && rest.length <= GREY_WISPS) for (const i of rest) cut(i, 9);
   g.cells = a.join("");
   const cleared = done0.length;
   g.cleared += cleared;

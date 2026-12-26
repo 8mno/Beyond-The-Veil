@@ -125,6 +125,11 @@ html.low-motion #hollow { animation:none; }
 .title-nav button { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:54px; padding:8px 12px; }
 .title-nav button:hover, .menu-btn:hover { border-color:var(--gold); }
 .title-nav small { color:var(--lav); font-size:11px; }
+.title-welcome { margin-top:18px; padding:10px 14px; border:1px solid rgba(199,166,106,.5); border-radius:8px; color:var(--ash); font-size:14px; }
+.title-welcome[hidden], .coach[hidden], .title-nav.fresh #tRank { display:none; }
+.title-nav.fresh button:not(.title-main) { min-height:44px; opacity:.85; }
+.title-nav.fresh button:not(.title-main) small { display:none; }
+.coach { margin:8px 0 0; text-align:center; color:var(--gold); font:italic 14px var(--serif); }
 .title-nav .title-main { min-height:68px; border-color:var(--gold); background:linear-gradient(100deg,#3b2c52,#2a2238); font:600 19px var(--serif); }
 .menu-btn { min-height:36px; margin-top:8px; padding:4px 16px; font-size:12px; letter-spacing:.1em; }
 @media (max-height:620px) and (min-width:600px) { .title-box { width:min(640px,100%); } .title-nav { grid-template-columns:1fr 1fr; margin-top:14px; } .title-nav .title-main { grid-column:1/-1; min-height:52px; } .title-name span { display:inline; } }

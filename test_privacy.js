@@ -20,5 +20,17 @@ let n = 0; const ok = (c, m) => { if (!c) { console.error("FAIL:", m); process.e
   srv.close();
   const off = createServer({ dataDir:dir }); await new Promise(r => off.listen(0, "127.0.0.1", r));
   const r = await fetch("http://127.0.0.1:" + off.address().port + "/api/admin/remove", { method:"POST", body:"{}" }); ok(r.status === 404, "owner tool is off without a key");
-  off.close(); console.log(n + " privacy checks passed"); process.exit(0);
+  off.close(); console.log(n + " privacy checks passed");
+})().catch(e => { console.error("FAIL:", e); process.exit(1); });
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cnt-"));
+  const srv = createServer({ dataDir:dir, trustProxy:true }); await new Promise(r => srv.listen(0, "127.0.0.1", r));
+  const base = "http://127.0.0.1:" + srv.address().port;
+  const post = (e, ip) => fetch(base + "/api/event", { method:"POST", headers:{ "X-Real-IP":ip }, body:JSON.stringify({ e }) }).then(r => r.status);
+  const check = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } };
+  check(await post("load", "1.1.1.1") === 200 && await post("load", "2.2.2.2") === 200 && await post("toString", "1.1.1.1") === 400, "only known events");
+  const s = await (await fetch(base + "/api/stats")).json(); check(Object.values(s.days)[0].load === 2 && !JSON.stringify(s).includes("1.1.1.1"), "totals only, no addresses");
+  for (let i = 0; i < 60; i++) await post("load", "3.3.3.3");
+  check(await post("load", "3.3.3.3") === 429 && await post("load", "4.4.4.4") === 200, "limits are per visitor behind the proxy");
+  console.log("play count checks passed"); srv.close();
 })().catch(e => { console.error("FAIL:", e); process.exit(1); });

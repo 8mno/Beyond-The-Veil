@@ -52,6 +52,9 @@ function createServer(opts) {
     players.delete(p.id); try { fs.unlinkSync(fileOf(p.id)); } catch (e) { if (e.code !== "ENOENT") throw e; }
     boardCache.at = 0;
   }
+  const EVENTS = new Set(["load", "begin", "reap", "harvester", "min5", "min15", "rebirth", "grey", "greyfield", "greyrebirth", "return"]);
+  const statsFile = path.join(dataDir, "stats.dat");          // not .json: those are player files
+  const readStats = () => { try { return JSON.parse(fs.readFileSync(statsFile, "utf8")); } catch (e) { return {}; } };
   function checkCreds(username, password) {
     if (typeof username !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(username)) return "bad_username";
     if (RESERVED.has(username.toLowerCase())) return "reserved_username";
@@ -185,12 +188,29 @@ function createServer(opts) {
   }
 
   const registerLog = new Map();   // ip -> timestamps, to slow account farming
+  // Behind Railway's proxy every socket looks the same, so take the address its edge reports. Elsewhere the header could be forged.
+  const behindProxy = opts.trustProxy != null ? opts.trustProxy : !!process.env.RAILWAY_PROJECT_ID;
+  const ipOf = req => (behindProxy && req.headers["x-real-ip"]) || req.socket.remoteAddress || "?";
   const server = http.createServer((req, res) => {
     if (req.method === "OPTIONS") return send(res, 204, {});
     const url = req.url.split("?")[0], now = clock();
     if (req.method === "GET" && url === "/api/health") return send(res, 200, { ok:true });
+    if (req.method === "POST" && url === "/api/event") {             // anonymous totals per day, nothing about who
+      return readBody(req, (err, body) => {
+        const name = body && body.e, ip = "e:" + ipOf(req);
+        if (err || !EVENTS.has(name)) return send(res, 400, { ok:false, error:"bad_event" });
+        if (tooManyFails(ip, now, 60)) return send(res, 429, { ok:false, error:"rate_limited" });
+        addFail(ip, now);
+        const day = new Date(now).toISOString().slice(0, 10), stats = readStats();
+        (stats[day] = stats[day] || {})[name] = (stats[day][name] || 0) + 1;
+        for (const d of Object.keys(stats).sort().slice(0, -180)) delete stats[d];
+        fs.writeFileSync(statsFile + ".tmp", JSON.stringify(stats)); fs.renameSync(statsFile + ".tmp", statsFile);
+        send(res, 200, { ok:true });
+      });
+    }
+    if (req.method === "GET" && url === "/api/stats") return send(res, 200, { ok:true, days:readStats() });
     if (req.method === "POST" && url === "/api/register") {
-      const ip = req.socket.remoteAddress || "?", log = (registerLog.get(ip) || []).filter(t => now - t < 3600e3);
+      const ip = ipOf(req), log = (registerLog.get(ip) || []).filter(t => now - t < 3600e3);
       if (log.length >= 10) return send(res, 429, { ok:false, error:"rate_limited" });
       if (countAccounts() >= MAX_ACCOUNTS) return send(res, 503, { ok:false, error:"server_full" });
       log.push(now); registerLog.set(ip, log);
@@ -217,7 +237,6 @@ function createServer(opts) {
         return send(res, 200, Object.assign(snapshot(p, r.extra), { ok:r.ok, error:r.error }));
       });
     }
-    const ipOf = req => req.socket.remoteAddress || "?";
     if (req.method === "POST" && url === "/api/signup") {
       return readBody(req, (err, body) => {
         if (err || !body) return send(res, 400, { ok:false, error:"bad_json" });

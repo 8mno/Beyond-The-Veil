@@ -50,6 +50,7 @@ ok(C.GREY_TROPHIES.filter(x => x.check(C.greyState(C.newState()))).length === 0,
   n.field = 9; ok(C.greyRebirth(q) > 0 && q.grey.memory === 1 && q.grey.lantern === 1 && q.grey.ash === 1500, "the next life starts with them"); }
 { const q = C.newState(), g = C.greyState(q); g.burst = 3; const all = Array.from({ length:C.GREY_N }, (_, i) => i);
   let cell = all.find(i => ((i * 3571 + 1237) % 991) % 100 < 15 && i % C.GREY_W > 0 && i % C.GREY_W < C.GREY_W - 1); C.sweep(q, [cell], t); ok(q.grey.cleared > 5, "a burst clears past the brush"); }
+{ const q = C.newState(), g = C.greyState(q); g.cells = Array.from({ length:C.GREY_N }, (_, i) => i < 5 || i === 100 ? "1" : "0").join(""); C.sweep(q, [100], t); ok(q.grey.field === 2, "the last few wisps go on their own"); }
 { const q = C.newState(), g = C.greyState(q); g.ghost = 2; C.tickGrey(q, 5, t); ok(q.grey.cleared > 0, "the Pale Reaper sweeps on its own"); }
 
 (async () => {

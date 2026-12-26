@@ -947,6 +947,14 @@ function nextTargetHtml(rate) {
 }
 function setHtml(id, html, cache) { if (cache[id] !== html) { cache[id] = html; $(id).innerHTML = html; } }
 const topCache = {};
+// One line under the Reap button that says what to do next, only until the first harvester has been working a while.
+function coach() {
+  const owned = Object.values(S.owned).reduce((a, b) => a + b, 0), fresh = S.cycle === 1 && !S.ngPlus && !S.stats.ascensions;
+  const text = !fresh || owned >= 3 ? "" : owned ? "Your harvester reaps on its own. Buy more, and fill the debt bar to be reborn."
+    : S.souls >= C.genCost(S, C.GENS[0]) ? "You can hire your first harvester. Open Harvesters and buy one." : "Tap Reap the Lost to gather souls.";
+  $("coach").hidden = !text;
+  if ($("coach").textContent !== text) $("coach").textContent = text;
+}
 function renderTop() {
   const now = Date.now(), rate = C.sps(S, now);
   $("souls").textContent = C.fmt(S.souls);
@@ -968,7 +976,10 @@ function renderTop() {
   $("debtFill").style.width = (p * 100).toFixed(1) + "%";
   $("debtLabel").textContent = S.cycle === C.FINAL_CYCLE ? "The Veil's weight" : "The debt";
   $("debtPct").textContent = pct + "%";
-  $("debtText").textContent = `${C.fmt(S.run)} of ${C.fmt(C.goal(S))} souls`;
+  // in the first cycle, say how far off the first rebirth is, so there is something to aim at
+  const left = C.goal(S) - S.run, mins = Math.ceil(left / rate / 60);
+  $("debtText").textContent = `${C.fmt(S.run)} of ${C.fmt(C.goal(S))} souls` + (S.cycle === 1 && left > 0 && rate > 0 && mins <= 60 ? ` · about ${mins} min to rebirth at this rate` : "");
+  coach();
   const bar = $("debtBar");
   bar.setAttribute("aria-valuenow", pct);
   bar.setAttribute("aria-valuetext", `${pct}%: ${exact(S.run)} of ${exact(C.goal(S))} souls`);
@@ -1483,6 +1494,7 @@ const HOW_TO = `<p class="sheet-line"><b>Reap</b> souls by tapping, then spend t
 <p class="sheet-line"><b>Strike</b> Hollow raiders, <b>catch</b> wandering spirits, and keep your vows and daily rites for extra souls.</p>
 <p class="sheet-line"><b>Empty the Grey</b> is a separate game: drag to sweep the fog. Its ash buys a wider scythe and lanterns. Nothing carries between the two.</p>`;
 function titleRefresh() {
+  document.querySelector(".title-nav").classList.toggle("fresh", S.lifetime === 0 && !P.online);
   $("tPlayLabel").textContent = S.lifetime > 0 ? "Continue" : "Begin";
   $("tPlaySub").textContent = `Cycle ${R[S.cycle]} · ${C.fmt(S.souls)} souls` + (S.ngPlus ? ` · NG+${S.ngPlus}` : "");
   $("tOnlineSub").textContent = P.online ? (P.username ? `Signed in as ${P.username}` : "Connected as guest") : "Accounts and cheat-resistant saves";
@@ -1491,6 +1503,7 @@ function openTitle() {
   menuOpen = true; titleRefresh(); $("title").hidden = false; $("app").inert = true; document.body.style.overflow = "hidden"; $("tPlay").focus();
 }
 function closeTitle() {
+  $("tWelcome").hidden = true;
   menuOpen = false; $("title").hidden = true; $("app").inert = false; document.body.style.overflow = ""; drain(); renderTab(true); renderTop();
 }
 function goTab(id) { closeTitle(); setTab(id); const el = $("side"); if (el.scrollIntoView) el.scrollIntoView(); }
@@ -1526,7 +1539,10 @@ let lastStill = 0;
 })(0);
 
 function announceOffline(off) {
-  if (off && off.gained > 0) log(`You were gone ${C.fmtTime(off.away)}. Your servants gathered ${C.fmt(off.gained)} souls.`);
+  if (!off || off.gained <= 0) return;
+  const text = `You were gone ${C.fmtTime(off.away)}. Your servants gathered ${C.fmt(off.gained)} souls.`;
+  log(text);
+  if (menuOpen) { $("tWelcome").textContent = "Welcome back. " + text; $("tWelcome").hidden = false; } else toast(text);
 }
 
 // ------------------------------------------------------------ boot

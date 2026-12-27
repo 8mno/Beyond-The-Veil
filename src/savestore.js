@@ -15,6 +15,13 @@ function inspect(json, version) {
   return { ok:true };
 }
 
-root.SaveStore = { inspect };
+// May this tab write its game over what is stored? Only the tab that owns the save writes, and only over the exact text it
+// last saw. A difference there means something else wrote it (a cached older build ignores ownership).
+function canWrite(me, owner, seen, stored) {
+  if (owner !== null && owner !== me) return "not_owner";
+  return stored === seen ? "ok" : "changed";
+}
+
+root.SaveStore = { inspect, canWrite };
 if (typeof module !== "undefined" && module.exports) module.exports = root.SaveStore;
 })(typeof window !== "undefined" ? window : globalThis);

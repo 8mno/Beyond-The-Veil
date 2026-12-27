@@ -676,7 +676,14 @@ function inspect(json, version) {
   return { ok:true };
 }
 
-root.SaveStore = { inspect };
+// May this tab write its game over what is stored? Only the tab that owns the save writes, and only over the exact text it
+// last saw. A difference there means something else wrote it (a cached older build ignores ownership).
+function canWrite(me, owner, seen, stored) {
+  if (owner !== null && owner !== me) return "not_owner";
+  return stored === seen ? "ok" : "changed";
+}
+
+root.SaveStore = { inspect, canWrite };
 if (typeof module !== "undefined" && module.exports) module.exports = root.SaveStore;
 })(__ns);
 
@@ -1789,11 +1796,38 @@ function readSlot(k) {
   return plausible(st) ? { st, raw } : { bad:true };
 }
 function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(k + ".sig", sign(raw)); }
+// ------------------------------------------------------------ one tab owns the offline save (the newest one, until another says "Play here")
+const OWNER = KEY + ".owner", TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+let seenRaw = null, paused = false;
+const storedRaw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+function claim() { paused = false; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
+function mayWrite() {
+  if (paused) return false;
+  let owner = null; try { owner = localStorage.getItem(OWNER); } catch (e) { return true; }
+  const verdict = SaveStore.canWrite(TAB, owner, seenRaw, storedRaw());
+  if (verdict === "not_owner") pauseSheet(); else if (verdict === "changed") changedSheet();
+  return verdict === "ok";
+}
+// Replaces whatever is on screen: nothing else may be answered while the save is in question.
+function urgentSheet(m) { paused = true; modalQueue.length = 0; modalQueue.push(Object.assign({ esc:-1, focus:0 }, m)); nextModal(); }
+function pauseSheet() {
+  urgentSheet({ kicker:"Open elsewhere", title:"Playing in another tab", text:"Your game is open in another tab, and this one has stopped so it cannot overwrite it.",
+    buttons:[{ label:"Play here", cls:"primary plain", fn:openOffline }] });
+}
+function changedSheet() {
+  let other = null; try { const raw = storedRaw(); other = raw && C.deserialize(raw); } catch (e) { /* unreadable */ }
+  urgentSheet({ kicker:"Save check", title:"Your save changed elsewhere",
+    html:`<p class="sheet-line">Something else, perhaps an older copy of the game, wrote over the save. Which one do you want?</p><p class="sheet-line">This tab: <b>${saveLine(S)}</b></p><p class="sheet-line">Stored: <b>${other ? saveLine(other) : "no readable save"}</b></p>`,
+    buttons:[{ label:"Keep this tab's game", cls:"primary plain", fn:() => { seenRaw = storedRaw(); claim(); save(); } }, { label:"Load the other", cls:"plain", fn:openOffline }] });
+}
+// Load the offline save afresh and take ownership of it.
+function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); }
 let tamperNotice = "";
 
 // ------------------------------------------------------------ state
 function loadGame() {
   let cur = null, bak = null;
+  seenRaw = storedRaw();
   try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
   try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
   if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
@@ -1814,8 +1848,9 @@ function save() {
   try {
     const raw = C.serialize(S);
     if (!plausible(S)) return false;   // never write numbers that play cannot reach
+    if (!mayWrite()) return false;
     try { const prev = readSlot(KEY); if (prev && prev.st) writeSlot(KEY + ".bak", prev.raw); } catch (e) { /* no backup this time */ }
-    writeSlot(KEY, raw); return true;
+    writeSlot(KEY, raw); seenRaw = raw; return true;
   } catch (e) { return false; }
 }
 
@@ -1857,7 +1892,7 @@ function adopt(r) {
   return true;
 }
 function netError(r, e) {
-  if (r && r.code === 401) { P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); S = loadGame(); lastHtml = ""; return; }
+  if (r && r.code === 401) { P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); openOffline(); return; }
   if (!netDown) { netDown = true; toast("Cannot reach the server. Retrying..."); }
 }
 async function serverCall(method, path, body) {
@@ -1968,7 +2003,7 @@ async function doConnect(mode) {
     if (!r || !r.body.ok) { Object.assign(P, prev); toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach that server."); return; }
     P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user); r0 = r;
   }
-  P.online = true; saveP(); nextModal();
+  save(); P.online = true; saveP(); nextModal();
   if (r0 && r0.body.recovery) codeSheet(r0.body.recovery);
   const st = await serverCall("GET", "/api/state");
   if (!st || !adopt(st)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
@@ -2016,7 +2051,7 @@ async function doRecover() {
   if (!username || !code || !password) { toast("Fill in all three fields."); return; }
   const r = await serverCall("POST", "/api/recover", { username, code, password });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  P.token = r.body.token; P.username = r.body.username; P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
+  P.token = r.body.token; P.username = r.body.username; save(); P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
   adopt(r); board = null; resetWatch(); toast(`Password changed. Signed in as ${P.username}.`); renderTab(true); renderTop();
 }
 function newCodeSheet() {
@@ -2041,11 +2076,11 @@ function deleteSheet() {
 async function doDelete() {
   const r = await serverCall("POST", "/api/delete-account", { password:$("delPass") ? $("delPass").value : "" });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online; P.token = ""; P.username = ""; P.online = false; saveP(); if (wasOn) { S = loadGame(); lastHtml = ""; resetWatch(); } board = null; renderTab(true); renderTop(); toast("Account deleted.");
+  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online; P.token = ""; P.username = ""; P.online = false; saveP(); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
 }
 async function doLogout() {
   await serverCall("POST", "/api/logout", {});
-  if (tab === "rankings") tab = "reapers"; P.token = ""; P.username = ""; P.online = false; saveP(); S = loadGame(); lastHtml = ""; board = null; resetWatch(); toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
+  if (tab === "rankings") tab = "reapers"; P.token = ""; P.username = ""; P.online = false; saveP(); openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
 }
 // ---- rankings
 let board = null, boardAt = 0, boardBusy = false;
@@ -2069,8 +2104,8 @@ function rankingsHtml() {
   else h += `<div class="note">${board.total | 0} ranked player${board.total === 1 ? "" : "s"}.</div>`;
   return h;
 }
-function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
-function goOnline() { if (P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
+function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; openOffline(); toast("Offline. Your offline save is back."); }
+function goOnline() { if (P.token) { save(); P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -2166,7 +2201,7 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
-      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig", PRE, PRE + ".sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig", PRE, PRE + ".sig"].forEach(k => localStorage.removeItem(k)); seenRaw = null; S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
 }
@@ -3014,7 +3049,7 @@ $("tabs").addEventListener("keydown", e => {
 $("edict").addEventListener("click", () => edictSheet());
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); sfx("reap"); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+function reap() { if (paused) return; C.reap(S, Date.now()); sfx("reap"); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
 $("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
 function strike() {
   if (!S.hollow || modalOpen) return;
@@ -3338,6 +3373,7 @@ setInterval(() => { if (menuOpen) titleRefresh(); }, 500);
 let lastMs = Date.now();
 setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
+  if (paused) return;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
@@ -3348,6 +3384,11 @@ setInterval(save, 15000);
 setInterval(flushReaps, 800);
 setInterval(syncState, 2500);
 window.addEventListener("beforeunload", save);
+window.addEventListener("storage", e => {
+  if (P.online || paused) return;
+  if (e.key === OWNER && e.newValue && e.newValue !== TAB) pauseSheet();
+  else if (e.key === KEY) mayWrite();
+});
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 let lastStill = 0;
 (function frame(ts) {
@@ -3364,6 +3405,7 @@ function announceOffline(off) {
 }
 
 // ------------------------------------------------------------ boot
+if (!P.online) claim();
 resetWatch();
 if (P.online) syncState();
 renderTop(); renderTab(true);

@@ -426,7 +426,7 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
-      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig", PRE, PRE + ".sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
 }
@@ -579,11 +579,42 @@ function exportSave() {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => toast("Save copied to clipboard."), () => prompt("Copy your save:", s));
   else prompt("Copy your save:", s);
 }
+const PRE = KEY + ".preimport";
+const IMPORT_ERR = { unreadable:"That save could not be read.", not_a_save:"That is not a Beyond the Veil save.", newer:"That save comes from a newer version of the game. Reload the page and try again." };
 function importSave() {
-  const s = prompt("Paste your save:");
-  if (!s) return;
-  try { const st = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); if (!plausible(st)) { toast("That save failed its integrity check."); return; } S = st; S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
-  catch (e) { toast("That save could not be read."); }
+  const text = prompt("Paste your save:");
+  if (!text) return;
+  let st;
+  try {
+    const json = decodeURIComponent(escape(atob(text.trim())));
+    const seen = SaveStore.inspect(json, C.SAVE_VERSION);
+    if (!seen.ok) { toast(IMPORT_ERR[seen.reason]); return; }
+    st = C.deserialize(json);
+  } catch (e) { toast(IMPORT_ERR.unreadable); return; }
+  if (!plausible(st)) { toast("That save failed its integrity check."); return; }
+  replaceSheet({ kicker:"Import save", title:"Replace your save?", next:st, label:"Replace it", done:"Save loaded. The old one is kept in Settings." });
+}
+const saveLine = s => `Cycle ${R[s.cycle] || s.cycle} · ${C.fmt(s.lifetime)} lifetime souls · ${s.stats.ascensions} rebirths · ${C.endingsSeen(s)} endings`;
+// Shows both saves and, only on confirmation, swaps them. The one being replaced is stored first, or nothing changes.
+function replaceSheet(o) {
+  showModal({
+    kicker:o.kicker, title:o.title,
+    html:`<p class="sheet-line">Now: <b>${saveLine(S)}</b></p><p class="sheet-line">Becomes: <b>${saveLine(o.next)}</b></p><p class="sheet-line dim small">Your current save is kept aside, and you can restore it from Settings.</p>`,
+    buttons:[{ label:"Keep my current save", cls:"primary plain" }, { label:o.label, cls:"danger plain", fn:() => swapSave(o.next, o.done) }], esc:0, focus:0,
+  });
+}
+function swapSave(next, done) {
+  if (P.online) return;
+  try { S.lastSave = Date.now(); writeSlot(PRE, C.serialize(S)); }
+  catch (e) { toast("Nothing changed: a safety copy of your current save could not be stored."); return; }
+  S = next; S.lastSave = Date.now(); lastHtml = ""; resetWatch();
+  toast(save() ? done : "Loaded, but it could not be stored on this device.");
+  renderTab(true); renderTop();
+}
+function keptSave() { try { const k = readSlot(PRE); return k && k.st || null; } catch (e) { return null; } }
+function restoreSave() {
+  const kept = keptSave();
+  if (kept) replaceSheet({ kicker:"Restore", title:"Restore the earlier save?", next:kept, label:"Restore it", done:"Earlier save restored." });
 }
 function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
@@ -594,7 +625,7 @@ function act(el) {
     const body = onlineBody(a, id);
     if (body === null) return;
     if (body) { sendAction(body, b => onlineReaction(a, id, b)); return; }
-    if (a === "save" || a === "export" || a === "import" || a === "reset") { toast("Not available online: the server keeps your save."); return; }
+    if (a === "save" || a === "export" || a === "import" || a === "restore" || a === "reset") { toast("Not available online: the server keeps your save."); return; }
   }
   switch (a) {
     case "gen": {
@@ -628,6 +659,7 @@ function act(el) {
     case "save": toast(save() ? "Saved." : "Could not save (storage blocked?)."); break;
     case "export": exportSave(); break;
     case "import": importSave(); break;
+    case "restore": restoreSave(); break;
     case "skip": S.skipStory = !S.skipStory; break;
     case "sfx": case "music": P[a] = (P[a] + 1) % 4; saveP(); initAudio(); applyVolume(); sfx("buy"); break;
     case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
@@ -932,6 +964,7 @@ function menuHtml() {
   h += card({ act:"save", icon:"check", title:"Save now", desc:"The game also saves every 15 seconds." });
   h += card({ act:"export", icon:"fragment", title:"Export save to clipboard" });
   h += card({ act:"import", icon:"fragment", title:"Import save" });
+  if (!P.online && keptSave()) h += card({ act:"restore", icon:"break", title:"Restore the save from before import", desc:"Swaps it with your current one." });
   h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
   h += card({ act:"sfx", icon:"ritual", title:"Sound effects", cost:VOL_NAME[P.sfx] });
   h += card({ act:"music", icon:"spirit", title:"Ambient sound", cost:VOL_NAME[P.music] });

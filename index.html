@@ -1756,27 +1756,47 @@ const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the 
 const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
-const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, intro:{}, sfx:2, music:1, token:"", online:false, username:"" };
-  try {
-    const r = JSON.parse(localStorage.getItem(PKEY));
-    if (r) {
-      if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
-      if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
-      if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
-      if (r.intro && typeof r.intro === "object") p.intro = r.intro;
-      if (r.counted && typeof r.counted === "object") p.counted = r.counted;
-      if (typeof r.firstDay === "string") p.firstDay = r.firstDay;
-      if (r.noCount === true) p.noCount = true;
-      for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
-      if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
-      if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
-      p.online = r.online === true && !!p.token;
-    }
-  } catch (e) { /* defaults */ }
+// Every tab shares one stored copy. A tab writes only what it changed itself, so an older tab cannot undo a newer login or setting.
+const TOKEN_RE = /^[a-f0-9]{16}\.[a-f0-9]{64}$/, AUTH_KEYS = ["token", "username", "guest"], MAP_KEYS = ["rooms", "intro", "counted"];
+function diskP() {   // the stored preferences, keeping only well-formed values; null if unreadable
+  let r; try { r = JSON.parse(localStorage.getItem(PKEY)); } catch (e) { return null; }
+  if (!r || typeof r !== "object") return null;
+  const p = {};
+  if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
+  if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
+  for (const k of MAP_KEYS) if (r[k] && typeof r[k] === "object") p[k] = r[k];
+  if (typeof r.firstDay === "string") p.firstDay = r.firstDay;
+  if (typeof r.noCount === "boolean") p.noCount = r.noCount;
+  for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
+  p.token = typeof r.token === "string" && TOKEN_RE.test(r.token) ? r.token : "";
+  p.guest = typeof r.guest === "string" && TOKEN_RE.test(r.guest) ? r.guest : "";
+  p.username = typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username) ? r.username : "";
+  p.online = r.online === true && !!p.token;
   return p;
-})();
-function saveP() { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* ignore */ } }
+}
+const P = Object.assign({ qty:1, motion:"auto", rooms:{}, intro:{}, sfx:2, music:1, token:"", guest:"", online:false, username:"" }, diskP());
+const seenP = {};   // what this tab last read or wrote, to tell its own changes apart
+function noteP(keys) { for (const k of keys || Object.keys(P)) seenP[k] = JSON.stringify(P[k]); }
+noteP();
+const changedP = k => JSON.stringify(P[k]) !== seenP[k];
+function saveP() {
+  const disk = diskP();
+  const auth = AUTH_KEYS.some(changedP);   // token, username and guest belong together
+  const out = Object.assign({}, disk);
+  for (const k of Object.keys(P)) {
+    const mine = !disk || !(k in disk) || changedP(k) || (auth && AUTH_KEYS.indexOf(k) >= 0);
+    if (!mine) { if (AUTH_KEYS.indexOf(k) < 0 && k !== "online") P[k] = disk[k]; continue; }   // another tab's login is left alone, not taken over
+    const grew = MAP_KEYS.indexOf(k) >= 0 && disk && disk[k] && Object.keys(JSON.parse(seenP[k] || "{}")).every(x => x in P[k]);
+    out[k] = grew ? P[k] = Object.assign({}, disk[k], P[k]) : P[k];
+  }
+  try { localStorage.setItem(PKEY, JSON.stringify(out)); noteP(); } catch (e) { /* ignore */ }
+}
+function refreshAuth() {   // before acting on the account while offline, use the newest login on this device
+  const disk = P.online ? null : diskP();
+  if (!disk) return;
+  for (const k of AUTH_KEYS) P[k] = disk[k];
+  noteP(AUTH_KEYS);
+}
 function lowMotion() {
   if (P.motion === "on") return true;
   try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
@@ -1892,8 +1912,17 @@ function adopt(r) {
   return true;
 }
 function netError(r, e) {
-  if (r && r.code === 401) { P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); openOffline(); return; }
+  if (r && r.code === 401) return sessionLost();
   if (!netDown) { netDown = true; toast("Cannot reach the server. Retrying..."); }
+}
+function sessionLost() {
+  const disk = diskP();
+  if (disk && disk.online && disk.token !== P.token) {   // another tab holds a newer login: follow it
+    for (const k of AUTH_KEYS) P[k] = disk[k];
+    noteP(AUTH_KEYS); toast("Your login changed in another tab. Following it."); syncState(); return;
+  }
+  if (!disk || disk.token === P.token) { if (P.guest === P.token) P.guest = ""; P.token = ""; P.username = ""; }
+  P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); openOffline();
 }
 async function serverCall(method, path, body) {
   inflight++;
@@ -1980,6 +2009,7 @@ const PRIVACY_LINK = `<a href="privacy.html" target="_blank" rel="noopener" styl
 const AUTH_ERR = { invalid_code:"That name and recovery code do not match.", bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
 const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
+  refreshAuth();
   showModal({
     kicker:"Online mode", title:"Play on a server",
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
@@ -1994,8 +2024,11 @@ function connectSheet() {
 async function doConnect(mode) {
   const user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
   if (mode !== "guest" && (!user || !pass)) { toast("Enter a username and password."); return; }
+  refreshAuth();
   const prev = { token:P.token, username:P.username };
-  const reuseGuest = mode === "guest" && P.token && !P.username;
+  const guest = P.token && !P.username ? P.token : P.guest;   // an account login must not lose the guest's progress
+  const reuseGuest = mode === "guest" && !!guest;
+  if (reuseGuest) { P.token = guest; P.username = ""; }
   let r0 = null;
   if (!reuseGuest) {
     const path = mode === "login" ? "/api/login" : mode === "signup" ? "/api/signup" : "/api/register";
@@ -2003,6 +2036,7 @@ async function doConnect(mode) {
     if (!r || !r.body.ok) { Object.assign(P, prev); toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach that server."); return; }
     P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user); r0 = r;
   }
+  P.guest = mode === "guest" ? P.token : guest;
   save(); P.online = true; saveP(); nextModal();
   if (r0 && r0.body.recovery) codeSheet(r0.body.recovery);
   const st = await serverCall("GET", "/api/state");
@@ -2025,7 +2059,7 @@ async function doClaim() {
   if (!user || !pass) { toast("Enter a username and password."); return; }
   const r = await serverCall("POST", "/api/account", { username:user, password:pass });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  P.username = r.body.username; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
+  P.username = r.body.username; if (P.guest === P.token) P.guest = ""; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
   if (r.body.recovery) codeSheet(r.body.recovery);
 }
 function codeSheet(code) {
@@ -2051,6 +2085,7 @@ async function doRecover() {
   if (!username || !code || !password) { toast("Fill in all three fields."); return; }
   const r = await serverCall("POST", "/api/recover", { username, code, password });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
+  refreshAuth(); if (P.token && !P.username) P.guest = P.token;
   P.token = r.body.token; P.username = r.body.username; save(); P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
   adopt(r); board = null; resetWatch(); toast(`Password changed. Signed in as ${P.username}.`); renderTab(true); renderTop();
 }
@@ -2076,11 +2111,24 @@ function deleteSheet() {
 async function doDelete() {
   const r = await serverCall("POST", "/api/delete-account", { password:$("delPass") ? $("delPass").value : "" });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online; P.token = ""; P.username = ""; P.online = false; saveP(); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
+  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online;
+  if (!P.username) P.guest = "";
+  P.token = P.guest; P.username = ""; P.online = false; saveP(); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
 }
 async function doLogout() {
-  await serverCall("POST", "/api/logout", {});
-  if (tab === "rankings") tab = "reapers"; P.token = ""; P.username = ""; P.online = false; saveP(); openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
+  if (await serverCall("POST", "/api/logout", {})) return finishLogout();
+  showModal({
+    kicker:"Log out", title:"The server cannot be reached",
+    text:"You can stay signed in and try again later, or log out on this device only. Logging in again will need your password.",
+    buttons:[{ label:"Stay signed in", cls:"primary plain" }, { label:"Log out on this device", cls:"plain", fn:finishLogout }], esc:0, focus:0,
+  });
+}
+function finishLogout() {
+  if (tab === "rankings") tab = "reapers";
+  const disk = diskP();
+  if (disk && disk.token !== P.token) { for (const k of AUTH_KEYS) P[k] = disk[k]; noteP(AUTH_KEYS); P.online = false; noteP(["online"]); }   // another tab's login stays
+  else { P.token = P.guest; P.username = ""; P.online = false; saveP(); }
+  openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
 }
 // ---- rankings
 let board = null, boardAt = 0, boardBusy = false;
@@ -2105,7 +2153,7 @@ function rankingsHtml() {
   return h;
 }
 function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; openOffline(); toast("Offline. Your offline save is back."); }
-function goOnline() { if (P.token) { save(); P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
+function goOnline() { refreshAuth(); if (P.token) { save(); P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];

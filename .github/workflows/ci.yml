@@ -23,6 +23,9 @@ jobs:
       - run: node test_online.js
       - run: node test_accounts.js
       - run: node test_accounts_ui.js
+      - run: node test_import.js
+      - run: node test_tabs.js
+      - run: node test_prefs.js
       - run: node test_edicts.js
       - run: node test_vows.js
       - run: node test_server_lock.js

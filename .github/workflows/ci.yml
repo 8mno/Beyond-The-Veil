@@ -27,6 +27,7 @@ jobs:
       - run: node test_tabs.js
       - run: node test_prefs.js
       - run: node test_server_resilience.js
+      - run: node test_newer.js
       - run: node test_edicts.js
       - run: node test_vows.js
       - run: node test_server_lock.js

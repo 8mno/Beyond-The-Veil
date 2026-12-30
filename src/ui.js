@@ -73,9 +73,17 @@ function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(
 const OWNER = KEY + ".owner", TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 let seenRaw = null, paused = false;
 const storedRaw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
-function claim() { paused = false; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
+// A save from a newer build is never written over, rewritten or taken away from the tab that made it.
+const isNewer = raw => !!raw && SaveStore.inspect(raw, C.SAVE_VERSION).reason === "newer";
+let newerSave = false;
+function newerSheet() {
+  urgentSheet({ kicker:"Save check", title:"This save is from a newer version", text:"This page is an older copy of the game, so it has stopped and left your save as it was. Reload to get the newer version.",
+    buttons:[{ label:"Reload", cls:"primary plain", keep:true, fn:() => location.reload() }] });
+}
+function claim() { paused = false; if (isNewer(storedRaw())) return; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
 function mayWrite() {
   if (paused) return false;
+  if (newerSave || isNewer(storedRaw())) { newerSheet(); return false; }
   let owner = null; try { owner = localStorage.getItem(OWNER); } catch (e) { return true; }
   const verdict = SaveStore.canWrite(TAB, owner, seenRaw, storedRaw());
   if (verdict === "not_owner") pauseSheet(); else if (verdict === "changed") changedSheet();
@@ -94,13 +102,16 @@ function changedSheet() {
     buttons:[{ label:"Keep this tab's game", cls:"primary plain", fn:() => { seenRaw = storedRaw(); claim(); save(); } }, { label:"Load the other", cls:"plain", fn:openOffline }] });
 }
 // Load the offline save afresh and take ownership of it.
-function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); }
+function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); if (newerSave) newerSheet(); }
 let tamperNotice = "";
 
 // ------------------------------------------------------------ state
 function loadGame() {
   let cur = null, bak = null;
   seenRaw = storedRaw();
+  let spare = null; try { spare = localStorage.getItem(KEY + ".bak"); } catch (e) { /* ignore */ }
+  newerSave = isNewer(seenRaw) || isNewer(spare);
+  if (newerSave) return C.newState();   // nothing here is played or written
   try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
   try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
   if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
@@ -1723,5 +1734,6 @@ if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }
+if (newerSave && !P.online) newerSheet();
 
 })();

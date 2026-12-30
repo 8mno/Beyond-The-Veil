@@ -28,6 +28,35 @@ t("save from a newer version is not damaged", () => {
   const d = JSON.parse(v2()); d.v = 9; d.futureField = { keep:true };
   const S = C.deserialize(JSON.stringify(d)); assert.strictEqual(S.souls, 1234);
 });
+t("a newer version keeps its own version number", () => {
+  const d = JSON.parse(v2()); d.v = 9;
+  assert.strictEqual(C.deserialize(JSON.stringify(d)).v, 9);
+});
+t("fields this build does not know survive a load and save", () => {
+  const d = JSON.parse(C.serialize(C.newState())); d.voidDust = 5; d.world.realms = { between:true };
+  d.grey = { field:2, later:"kept" };
+  const R = JSON.parse(C.serialize(C.deserialize(JSON.stringify(d))));
+  assert.strictEqual(R.voidDust, 5); assert.deepStrictEqual(R.world.realms, { between:true }); assert.strictEqual(R.grey.later, "kept");
+});
+t("unknown keys cannot replace an object's prototype", () => {
+  const raw = C.serialize(C.newState()).replace('"world":{', '"world":{"__proto__":{"polluted":1},');
+  assert.strictEqual(C.deserialize(raw).world.polluted, undefined);
+});
+t("loading a v2 or v3 save repeatedly changes nothing further", () => {
+  const rich = C.newState(); rich.cycle = 2; rich.essence = 50; rich.world.marks = 4; W.meetSpirits(rich);
+  for (const raw of [v2(), C.serialize(rich)]) {
+    const once = JSON.parse(C.serialize(C.deserialize(raw))), twice = JSON.parse(C.serialize(C.deserialize(JSON.stringify(once))));
+    delete once.lastSave; delete twice.lastSave;
+    assert.deepStrictEqual(twice, once);
+  }
+});
+t("a future migration step runs once and keeps existing values", () => {
+  W.MIGRATIONS[3] = d => { d.voidDust = d.voidDust || 0; d.v = 4; return d; };   // a stand-in for the real version 4
+  try {
+    const a = W.migrate(JSON.parse(v2()), 4); assert.strictEqual(a.v, 4); assert.strictEqual(a.voidDust, 0); assert.strictEqual(a.souls, 1234);
+    a.voidDust = 30; const b = W.migrate(JSON.parse(JSON.stringify(a)), 4); assert.strictEqual(b.voidDust, 30); assert.strictEqual(b.v, 4);
+  } finally { delete W.MIGRATIONS[3]; }
+});
 t("round trip (export/import path) preserves world", () => {
   const S = C.newState(); S.cycle = 2; S.essence = 50; W.meetSpirits(S); assert.ok(W.restoreRoom(S, "archive"));
   const R = C.deserialize(decodeURIComponent(escape(Buffer.from(Buffer.from(unescape(encodeURIComponent(C.serialize(S)))).toString("base64"), "base64").toString("binary"))));

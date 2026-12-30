@@ -10,7 +10,7 @@ const NUMBERS = ["cycle", "souls", "run", "lifetime", "essence", "totalEssence"]
 function inspect(json, version) {
   let d; try { d = JSON.parse(json); } catch (e) { return { ok:false, reason:"unreadable" }; }
   if (!isObject(d)) return { ok:false, reason:"not_a_save" };
-  if (typeof d.v === "number" && d.v > version) return { ok:false, reason:"newer" };
+  if (Number(d.v) > version) return { ok:false, reason:"newer" };
   if (!NUMBERS.every(k => finite(d[k])) || !isObject(d.owned) || !isObject(d.memories) || d.cycle < 1) return { ok:false, reason:"not_a_save" };
   return { ok:true };
 }

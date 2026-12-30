@@ -671,7 +671,7 @@ const NUMBERS = ["cycle", "souls", "run", "lifetime", "essence", "totalEssence"]
 function inspect(json, version) {
   let d; try { d = JSON.parse(json); } catch (e) { return { ok:false, reason:"unreadable" }; }
   if (!isObject(d)) return { ok:false, reason:"not_a_save" };
-  if (typeof d.v === "number" && d.v > version) return { ok:false, reason:"newer" };
+  if (Number(d.v) > version) return { ok:false, reason:"newer" };
   if (!NUMBERS.every(k => finite(d[k])) || !isObject(d.owned) || !isObject(d.memories) || d.cycle < 1) return { ok:false, reason:"not_a_save" };
   return { ok:true };
 }
@@ -785,6 +785,7 @@ function sanitizeWorld(w) {
       busy[e.spirit] = true; W.expeditions.push({ spirit:e.spirit, id:e.id, end:num(e.end) });
     }
   }
+  for (const k of Object.keys(w)) if (k !== "__proto__" && !(k in W)) W[k] = w[k];   // fields from later builds are carried, not dropped
   return W;
 }
 
@@ -960,7 +961,7 @@ function buyBoon(S, id) {
   return true;
 }
 
-root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
+root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, MIGRATIONS, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
 if (typeof module !== "undefined" && module.exports) module.exports = root.World;
 })(__ns);
 
@@ -1194,8 +1195,9 @@ function serialize(S) {
 }
 function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
+  delete d["__proto__"];
   const S = Object.assign(newState(), d);
-  S.v = SAVE_VERSION;
+  S.v = d.v > SAVE_VERSION ? d.v : SAVE_VERSION;   // a newer save must still say it is newer
   S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
@@ -1218,6 +1220,7 @@ function deserialize(str) {
     S.grey = { field, cells, ash:int(q.ash, 1e9), acc:Math.max(0, Math.min(1, +q.acc || 0)), gacc:Math.max(0, Math.min(1, +q.gacc || 0)), embers:int(q.embers, 1e9), rebirths:int(q.rebirths, 1e6), best:Math.max(field, int(q.best, 9999)), frac:Math.max(0, Math.min(0.999, +q.frac || 0)), cleared:int(q.cleared, 1e9), found };
     Object.keys(GREY_UPGRADES).forEach(id => { S.grey[id] = int(q[id], GREY_UPGRADES[id].costs.length); });
     Object.keys(GREY_PERMS).forEach(id => { S.grey[id] = int(q[id], GREY_PERMS[id].costs.length); });
+    Object.keys(q).forEach(k => { if (k !== "__proto__" && !(k in S.grey)) S.grey[k] = q[k]; });   // carry fields from later builds
   }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {
@@ -1820,9 +1823,17 @@ function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(
 const OWNER = KEY + ".owner", TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 let seenRaw = null, paused = false;
 const storedRaw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
-function claim() { paused = false; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
+// A save from a newer build is never written over, rewritten or taken away from the tab that made it.
+const isNewer = raw => !!raw && SaveStore.inspect(raw, C.SAVE_VERSION).reason === "newer";
+let newerSave = false;
+function newerSheet() {
+  urgentSheet({ kicker:"Save check", title:"This save is from a newer version", text:"This page is an older copy of the game, so it has stopped and left your save as it was. Reload to get the newer version.",
+    buttons:[{ label:"Reload", cls:"primary plain", keep:true, fn:() => location.reload() }] });
+}
+function claim() { paused = false; if (isNewer(storedRaw())) return; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
 function mayWrite() {
   if (paused) return false;
+  if (newerSave || isNewer(storedRaw())) { newerSheet(); return false; }
   let owner = null; try { owner = localStorage.getItem(OWNER); } catch (e) { return true; }
   const verdict = SaveStore.canWrite(TAB, owner, seenRaw, storedRaw());
   if (verdict === "not_owner") pauseSheet(); else if (verdict === "changed") changedSheet();
@@ -1841,13 +1852,16 @@ function changedSheet() {
     buttons:[{ label:"Keep this tab's game", cls:"primary plain", fn:() => { seenRaw = storedRaw(); claim(); save(); } }, { label:"Load the other", cls:"plain", fn:openOffline }] });
 }
 // Load the offline save afresh and take ownership of it.
-function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); }
+function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); if (newerSave) newerSheet(); }
 let tamperNotice = "";
 
 // ------------------------------------------------------------ state
 function loadGame() {
   let cur = null, bak = null;
   seenRaw = storedRaw();
+  let spare = null; try { spare = localStorage.getItem(KEY + ".bak"); } catch (e) { /* ignore */ }
+  newerSave = isNewer(seenRaw) || isNewer(spare);
+  if (newerSave) return C.newState();   // nothing here is played or written
   try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
   try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
   if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
@@ -3470,6 +3484,7 @@ if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }
+if (newerSave && !P.online) newerSheet();
 
 })();
 

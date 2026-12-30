@@ -227,8 +227,9 @@ function serialize(S) {
 }
 function deserialize(str) {
   const d = W.migrate(JSON.parse(str), SAVE_VERSION);
+  delete d["__proto__"];
   const S = Object.assign(newState(), d);
-  S.v = SAVE_VERSION;
+  S.v = d.v > SAVE_VERSION ? d.v : SAVE_VERSION;   // a newer save must still say it is newer
   S.stats = Object.assign({ ascensions:0, spirits:0, play:0, repelled:0, bestCombo:0, rites:0, greyFields:0 }, d.stats);
   S.finale = Object.assign({ ready:false, chosen:null }, d.finale);
   ["owned", "relics", "memories", "rituals", "seen", "endings", "achievements"].forEach(k => { S[k] = d[k] || {}; });
@@ -251,6 +252,7 @@ function deserialize(str) {
     S.grey = { field, cells, ash:int(q.ash, 1e9), acc:Math.max(0, Math.min(1, +q.acc || 0)), gacc:Math.max(0, Math.min(1, +q.gacc || 0)), embers:int(q.embers, 1e9), rebirths:int(q.rebirths, 1e6), best:Math.max(field, int(q.best, 9999)), frac:Math.max(0, Math.min(0.999, +q.frac || 0)), cleared:int(q.cleared, 1e9), found };
     Object.keys(GREY_UPGRADES).forEach(id => { S.grey[id] = int(q[id], GREY_UPGRADES[id].costs.length); });
     Object.keys(GREY_PERMS).forEach(id => { S.grey[id] = int(q[id], GREY_PERMS[id].costs.length); });
+    Object.keys(q).forEach(k => { if (k !== "__proto__" && !(k in S.grey)) S.grey[k] = q[k]; });   // carry fields from later builds
   }
   S.daily = null;
   if (d.daily && Array.isArray(d.daily.list) && d.daily.day > 0) {

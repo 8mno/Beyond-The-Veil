@@ -57,7 +57,7 @@ const tests = {
     assert.strictEqual(prefs(s).online, true); assert.strictEqual(prefs(s).token, token);
     b.close();
   },
-  async "logging in to an account keeps the guest, and logout brings it back"() {
+  async "logging in to an account keeps the guest through logout"() {
     const s = fresh(), a = open(s); await sleep(100);
     await api("/api/signup", "", { username:"Keeper", password:"correct horse battery" });
     await connect(a, "Play as guest"); const guest = prefs(s).token;
@@ -66,7 +66,7 @@ const tests = {
     a.$("accUser").value = "Keeper"; a.$("accPass").value = "correct horse battery"; await a.press("Log in"); await sleep(500);
     assert.notStrictEqual(prefs(s).token, guest); assert.strictEqual(prefs(s).guest, guest);
     await a.settings(); a.act("logout"); await sleep(500);
-    assert.strictEqual(prefs(s).token, guest); assert.strictEqual(prefs(s).username, ""); assert.strictEqual(prefs(s).online, false);
+    assert.strictEqual(prefs(s).token, ""); assert.strictEqual(prefs(s).guest, guest); assert.strictEqual(prefs(s).online, false);
     a.close();
   },
   async "logout while the server is unreachable asks first"() {

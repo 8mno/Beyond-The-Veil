@@ -102,7 +102,7 @@ function changedSheet() {
     buttons:[{ label:"Keep this tab's game", cls:"primary plain", fn:() => { seenRaw = storedRaw(); claim(); save(); } }, { label:"Load the other", cls:"plain", fn:openOffline }] });
 }
 // Load the offline save afresh and take ownership of it.
-function openOffline() { claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); if (newerSave) newerSheet(); }
+function openOffline() { pendingReaps = 0; reapsDuringFlight = 0; greyQueue.length = 0; claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); if (newerSave) newerSheet(); }
 let tamperNotice = "";
 
 // ------------------------------------------------------------ state
@@ -200,9 +200,11 @@ async function serverCall(method, path, body) {
   finally { inflight--; }
 }
 const ERR_TEXT = { too_early:"Reach field 8 first.", cannot_afford:"You cannot afford that.", cannot_buy:"You cannot buy that yet.", not_ready:"That is not ready yet.", too_fast:"Slow down a little.", no_spirit:"The spirit slipped away.", cannot_send:"That journey cannot start." };
+// A reply that arrives after this tab went offline, or changed account, must not touch the game on screen.
+const leftSession = token => !P.online || P.token !== token;
 async function sendAction(body, onOk) {
-  const r = await serverCall("POST", "/api/action", body);
-  if (!r) return;
+  const asked = P.token, r = await serverCall("POST", "/api/action", body);
+  if (!r || leftSession(asked)) return;
   if (r.code === 401) return netError(r);
   if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
   adopt(r);
@@ -213,12 +215,14 @@ async function sendAction(body, onOk) {
 async function flushReaps() {
   if (!P.online || pendingReaps < 1 || inflight) return;
   const n = Math.min(60, pendingReaps); pendingReaps -= n; reapsDuringFlight = pendingReaps;
-  const r = await serverCall("POST", "/api/action", { a:"reap", n });
+  const asked = P.token, r = await serverCall("POST", "/api/action", { a:"reap", n });
+  if (leftSession(asked)) return;
   if (r && r.code !== 401 && r.code !== 429) adopt(r); else if (r && r.code === 401) netError(r);
 }
 async function syncState() {
   if (!P.online || inflight || pendingReaps || greyQueue.length) return;
-  const r = await serverCall("GET", "/api/state");
+  const asked = P.token, r = await serverCall("GET", "/api/state");
+  if (leftSession(asked)) return;
   if (r && r.code === 401) return netError(r);
   if (r) { adopt(r); renderTab(false); }
 }
@@ -308,7 +312,8 @@ async function doConnect(mode) {
   P.guest = mode === "guest" ? P.token : guest;
   save(); P.online = true; saveP(); nextModal();
   if (r0 && r0.body.recovery) codeSheet(r0.body.recovery);
-  const st = await serverCall("GET", "/api/state");
+  const asked = P.token, st = await serverCall("GET", "/api/state");
+  if (leftSession(asked)) return;
   if (!st || !adopt(st)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
   board = null; resetWatch(); toast(P.username ? `Signed in as ${P.username}.` : "Connected as a guest."); renderTab(true); renderTop();
 }
@@ -328,7 +333,13 @@ async function doClaim() {
   if (!user || !pass) { toast("Enter a username and password."); return; }
   const r = await serverCall("POST", "/api/account", { username:user, password:pass });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  P.username = r.body.username; if (P.guest === P.token) P.guest = ""; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
+  const disk = diskP(), others = !!disk && disk.token !== P.token;
+  if (disk) P.guest = disk.guest;
+  if (P.guest === P.token) P.guest = "";
+  P.username = r.body.username;
+  if (others) { noteP(["token", "username"]); if (P.guest !== disk.guest) try { localStorage.setItem(PKEY, JSON.stringify(Object.assign(disk, { guest:"" }))); } catch (e) { /* ignore */ } noteP(["guest"]); }
+  else saveP();
+  board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
   if (r.body.recovery) codeSheet(r.body.recovery);
 }
 function codeSheet(code) {
@@ -381,8 +392,7 @@ async function doDelete() {
   const r = await serverCall("POST", "/api/delete-account", { password:$("delPass") ? $("delPass").value : "" });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
   nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online;
-  if (!P.username) P.guest = "";
-  P.token = P.guest; P.username = ""; P.online = false; saveP(); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
+  dropSession(true); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
 }
 async function doLogout() {
   if (await serverCall("POST", "/api/logout", {})) return finishLogout();
@@ -392,12 +402,19 @@ async function doLogout() {
     buttons:[{ label:"Stay signed in", cls:"primary plain" }, { label:"Log out on this device", cls:"plain", fn:finishLogout }], esc:0, focus:0,
   });
 }
+// Forget this tab's session (the account is also gone when `erased`). A newer login stored by another tab stays.
+function dropSession(erased) {
+  const gone = P.token, disk = diskP();
+  if (disk) { for (const k of AUTH_KEYS) P[k] = disk[k]; noteP(AUTH_KEYS); }
+  const others = P.token !== gone;
+  if (!others) { P.token = ""; P.username = ""; }
+  if (erased && P.guest === gone) P.guest = "";
+  P.online = false; if (others) noteP(["online"]);
+  saveP();
+}
 function finishLogout() {
   if (tab === "rankings") tab = "reapers";
-  const disk = diskP();
-  if (disk && disk.token !== P.token) { for (const k of AUTH_KEYS) P[k] = disk[k]; noteP(AUTH_KEYS); P.online = false; noteP(["online"]); }   // another tab's login stays
-  else { P.token = P.guest; P.username = ""; P.online = false; saveP(); }
-  openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
+  dropSession(false); openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
 }
 // ---- rankings
 let board = null, boardAt = 0, boardBusy = false;
@@ -461,7 +478,7 @@ function nextModal() {
     el.type = "button";
     if (btn.cls) el.className = btn.cls;
     el.innerHTML = (btn.icon ? `<span class="emblem">${ico(btn.icon)}</span>` : "") + `<span class="btn-copy">${btn.label}${btn.sub ? `<small>${btn.sub}</small>` : ""}</span>`;
-    el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep) nextModal(); };
+    el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep && curModal === m) nextModal(); };   // fn may have replaced this sheet
     b.appendChild(el);
   });
   const f = b.children[m.focus != null ? m.focus : 0];
@@ -518,6 +535,7 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
+      if (!mayWrite()) return;
       [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig", PRE, PRE + ".sig"].forEach(k => localStorage.removeItem(k)); seenRaw = null; S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
@@ -689,14 +707,15 @@ function importSave() {
 const saveLine = s => `Cycle ${R[s.cycle] || s.cycle} · ${C.fmt(s.lifetime)} lifetime souls · ${s.stats.ascensions} rebirths · ${C.endingsSeen(s)} endings`;
 // Shows both saves and, only on confirmation, swaps them. The one being replaced is stored first, or nothing changes.
 function replaceSheet(o) {
+  const old = o.label === "Replace it" ? keptSave() : null;
   showModal({
     kicker:o.kicker, title:o.title,
-    html:`<p class="sheet-line">Now: <b>${saveLine(S)}</b></p><p class="sheet-line">Becomes: <b>${saveLine(o.next)}</b></p><p class="sheet-line dim small">Your current save is kept aside, and you can restore it from Settings.</p>`,
+    html:`<p class="sheet-line">Now: <b>${saveLine(S)}</b></p><p class="sheet-line">Becomes: <b>${saveLine(o.next)}</b></p><p class="sheet-line dim small">Your current save is kept aside, and you can restore it from Settings.</p>` + (old ? `<p class="sheet-line dim small">Kept copy to be overwritten: <b>${saveLine(old)}</b></p>` : ""),
     buttons:[{ label:"Keep my current save", cls:"primary plain" }, { label:o.label, cls:"danger plain", fn:() => swapSave(o.next, o.done) }], esc:0, focus:0,
   });
 }
 function swapSave(next, done) {
-  if (P.online) return;
+  if (P.online || !mayWrite()) return;
   try { S.lastSave = Date.now(); writeSlot(PRE, C.serialize(S)); }
   catch (e) { toast("Nothing changed: a safety copy of your current save could not be stored."); return; }
   S = next; S.lastSave = Date.now(); lastHtml = ""; resetWatch();

@@ -5,8 +5,10 @@ const { createServer } = require("./server/server.js");
 const { PKEY, sleep } = T;
 
 const srv = createServer({ dataDir:fs.mkdtempSync(path.join(os.tmpdir(), "btv-prefs-")) });
-let base = "", down = false, calls = [];
-const net = (u, o) => { calls.push(u.replace(base, "")); return down ? Promise.reject(new TypeError("offline")) : fetch(u, o); };
+let base = "", down = false, damaged = false, calls = [];
+const net = (u, o) => { calls.push(u.replace(base, ""));
+  if (damaged) return Promise.resolve(new Response(JSON.stringify({ ok:false, error:"account_damaged" }), { status:503 }));
+  return down ? Promise.reject(new TypeError("offline")) : fetch(u, o); };
 const open = storage => T.boot({ storage, before:w => { w.__VEIL_SERVER = base; w.fetch = net; } });
 const prefs = s => JSON.parse(s.getItem(PKEY) || "{}");
 const fresh = () => T.seedStorage(T.seed(), {});
@@ -87,13 +89,20 @@ const tests = {
     assert.strictEqual(prefs(s).token, next); assert.strictEqual(prefs(s).online, true);
     a.close();
   },
+  async "a damaged server account is explained and the login is kept"() {
+    const s = fresh(), a = open(s); await sleep(100);
+    await connect(a, "Play as guest"); const token = prefs(s).token;
+    damaged = true; a.click(a.$("reap")); await sleep(1500);
+    assert.ok(a.toasts().includes("cannot read this account"), a.toasts().slice(-80)); assert.strictEqual(prefs(s).token, token);
+    a.close();
+  },
 };
 
 srv.listen(0, "127.0.0.1", async () => {
   base = "http://127.0.0.1:" + srv.address().port;
   let n = 0, failed = 0;
   for (const [name, fn] of Object.entries(tests)) {
-    down = false;
+    down = false; damaged = false;
     try { await fn(); n++; console.log("ok -", name); }
     catch (e) { failed++; console.error("FAIL:", name, "-", e.message.split("\n")[0]); }
   }

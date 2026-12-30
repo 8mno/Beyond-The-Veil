@@ -3,13 +3,16 @@
 // ("buy 10 wisps"), never numbers, so editing localStorage or the console cannot change what a player owns.
 //   PORT=8787 DATA_DIR=./data ALLOWED_ORIGIN=https://8mno.github.io node server/server.js
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
-const C = require("../src/core.js"), W = C.World;
+const C = require("../src/core.js"), W = C.World, SaveStore = require("../src/savestore.js");
 
 const MAX_CPS = 25;            // reaps per second a human can plausibly make (sustained)
 const MAX_BATCH = 60;          // reaps accepted in one request
 const MAX_ACTIONS_PER_SEC = 20;
 const MAX_ACCOUNTS = parseInt(process.env.MAX_ACCOUNTS || "5000", 10);
 const MAX_BODY = 2048;
+const BACKUP_EVERY = 10 * 60e3;   // progress a restore can cost, at most
+const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
+const accountError = code => Object.assign(new Error(code), { account:code });
 
 function createServer(opts) {
   opts = opts || {};
@@ -23,16 +26,43 @@ function createServer(opts) {
   const hash = t => crypto.createHash("sha256").update(t).digest("hex");
   const fileOf = id => path.join(dataDir, id + ".json");
 
+  const backupOf = id => path.join(dataDir, id + ".bak");     // not .json: those are the accounts themselves
+  function writeWhole(file, data) { fs.writeFileSync(file + ".tmp", data); fs.renameSync(file + ".tmp", file); }
+  // A failed write must leave memory matching the disk, or the player is told "failed" about progress that later appears.
+  function forget(p) {
+    players.delete(p.id);
+    let kept = false; try { kept = JSON.parse(fs.readFileSync(fileOf(p.id), "utf8")).username === p.username; } catch (e) { kept = fs.existsSync(fileOf(p.id)); }
+    if (p.username && !kept && names.get(p.username) === p.id) names.delete(p.username);
+  }
   function persist(p) {
-    const tmp = fileOf(p.id) + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ id:p.id, tokens:p.tokens, username:p.username || null, display:p.display || null, pw:p.pw || null, rec:p.rec || null, state:C.serialize(p.S), last:p.last }));
-    fs.renameSync(tmp, fileOf(p.id));
+    const data = JSON.stringify({ id:p.id, tokens:p.tokens, username:p.username || null, display:p.display || null, pw:p.pw || null, rec:p.rec || null, state:C.serialize(p.S), last:p.last });
+    try { writeWhole(fileOf(p.id), data); } catch (e) { forget(p); throw e; }
+    // The backup follows every change to sign-in details at once, so restoring it cannot revive a signed-out session or an old password.
+    const key = JSON.stringify([p.tokens, p.username, p.pw, p.rec]);
+    if (key === p.bakKey && clock() - p.bakAt < BACKUP_EVERY) return;
+    try { writeWhole(backupOf(p.id), data); p.bakKey = key; p.bakAt = clock(); }
+    catch (e) { console.error("backup failed for " + p.id + ": " + e.message); if (key !== p.bakKey) { try { fs.unlinkSync(backupOf(p.id)); } catch (x) { /* none */ } } }
+  }
+  function readAccount(file, id) {
+    const d = JSON.parse(fs.readFileSync(file, "utf8"));
+    const tokens = isObject(d) && (d.tokens || [d.tokenHash]);
+    if (!tokens || d.id !== id || !Array.isArray(tokens) || !tokens.every(t => typeof t === "string") || typeof d.state !== "string" || !Number.isFinite(d.last)) throw new Error("wrong contents");
+    const check = SaveStore.inspect(d.state, C.SAVE_VERSION);
+    if (!check.ok) { if (check.reason === "newer") throw accountError("account_newer"); throw new Error("bad state"); }
+    return { id, tokens, username:d.username || null, display:d.display || null, pw:d.pw || null, rec:d.rec || null, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
   }
   function load(id) {
     if (players.has(id)) return players.get(id);
     if (!/^[a-f0-9]{16}$/.test(id) || !fs.existsSync(fileOf(id))) return null;
-    const d = JSON.parse(fs.readFileSync(fileOf(id), "utf8"));
-    const p = { id, tokens:d.tokens || [d.tokenHash], username:d.username || null, display:d.display || null, pw:d.pw || null, rec:d.rec || null, S:C.deserialize(d.state), last:d.last, reapTokens:MAX_BATCH, actTokens:MAX_ACTIONS_PER_SEC, bucketAt:clock() };
+    let p;
+    try { p = readAccount(fileOf(id), id); }
+    catch (e) {
+      console.error("player file " + id + ": " + e.message);
+      if (e.account) throw e;                                  // written by a newer build: never replace it with an older copy
+      try { p = readAccount(backupOf(id), id); } catch (x) { throw accountError("account_damaged"); }
+      fs.copyFileSync(fileOf(id), path.join(dataDir, id + ".corrupt-" + clock()));
+      persist(p); console.error("player file " + id + ": restored from backup");
+    }
     players.set(id, p); return p;
   }
   function countAccounts() { return fs.readdirSync(dataDir).filter(f => f.endsWith(".json")).length; }
@@ -40,7 +70,10 @@ function createServer(opts) {
   // ---- accounts: unique usernames, scrypt password hashes, up to 5 login sessions per account
   const names = new Map();   // lowercase username -> id
   for (const f of fs.readdirSync(dataDir).filter(f => f.endsWith(".json"))) {
-    try { const d = JSON.parse(fs.readFileSync(path.join(dataDir, f), "utf8")); if (d.username) names.set(d.username, d.id); } catch (e) { /* skip unreadable file */ }
+    const id = f.slice(0, -5);
+    for (const file of [fileOf(id), path.join(dataDir, id + ".bak")]) {   // a damaged account keeps its name through its backup
+      try { const d = JSON.parse(fs.readFileSync(file, "utf8")); if (d.id !== id) continue; if (d.username) names.set(d.username, id); break; } catch (e) { /* try the backup */ }
+    }
   }
   const RESERVED = new Set(["admin", "administrator", "moderator", "mod", "system", "server", "support", "warden", "vael", "null", "undefined", "root"]);
   // A short list on purpose: long ones catch innocent names. The owner can remove anything that slips through.
@@ -48,9 +81,11 @@ function createServer(opts) {
   const LEET = { 0:"o", 1:"i", 3:"e", 4:"a", 5:"s", 7:"t" };
   const offensive = name => { const n = name.toLowerCase().replace(/_/g, "").replace(/[013457]/g, c => LEET[c]); return BLOCKED.some(w => n.includes(w)); };
   function removeAccount(p) {
+    for (const f of fs.readdirSync(dataDir).filter(f => f.startsWith(p.id + "."))) {   // the account, its backup and any set-aside copy
+      try { fs.unlinkSync(path.join(dataDir, f)); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    }
     if (p.username) names.delete(p.username);
-    players.delete(p.id); try { fs.unlinkSync(fileOf(p.id)); } catch (e) { if (e.code !== "ENOENT") throw e; }
-    boardCache.at = 0;
+    players.delete(p.id); boardCache.at = 0;
   }
   const EVENTS = new Set(["load", "begin", "reap", "harvester", "min5", "min15", "rebirth", "grey", "greyfield", "greyrebirth", "return"]);
   const statsFile = path.join(dataDir, "stats.dat");          // not .json: those are player files
@@ -173,11 +208,20 @@ function createServer(opts) {
   function readBody(req, cb) {
     let size = 0; const chunks = [];
     req.on("data", c => { size += c.length; if (size > MAX_BODY) { req.destroy(); } else chunks.push(c); });
-    req.on("end", () => { try { cb(null, chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}); } catch (e) { cb(e); } });
+    req.on("end", () => {
+      let body, bad = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}; } catch (e) { bad = e; }
+      try { cb(bad, body); } catch (e) { fail(/** @type {any} */ (req).res, e); }
+    });
   }
   function send(res, code, obj) {
     res.writeHead(code, { "Content-Type":"application/json", "Access-Control-Allow-Origin":origin, "Access-Control-Allow-Headers":"Authorization, Content-Type", "Access-Control-Allow-Methods":"GET, POST, OPTIONS", "Cache-Control":"no-store" });
     res.end(JSON.stringify(obj));
+  }
+  // One request's failure answers that request only.
+  function fail(res, e) {
+    const code = e.account || (e.code ? "storage_failed" : "server_error");
+    console.error(code + ": " + e.message);
+    if (!res.headersSent) send(res, 503, { ok:false, error:code });
   }
   function auth(req) {
     const m = /^Bearer ([a-f0-9]{16})\.([a-f0-9]{64})$/.exec(req.headers.authorization || ""); if (!m) return null;
@@ -193,6 +237,10 @@ function createServer(opts) {
   const behindProxy = opts.trustProxy != null ? opts.trustProxy : !!process.env.RAILWAY_PROJECT_ID;
   const ipOf = req => (behindProxy && req.headers["x-real-ip"]) || req.socket.remoteAddress || "?";
   const server = http.createServer((req, res) => {
+    /** @type {any} */ (req).res = res;
+    try { handle(req, res); } catch (e) { fail(res, e); }
+  });
+  function handle(req, res) {
     if (req.method === "OPTIONS") return send(res, 204, {});
     const url = req.url.split("?")[0], now = clock();
     if (req.method === "GET" && url === "/api/health") return send(res, 200, { ok:true });
@@ -342,7 +390,7 @@ function createServer(opts) {
       return send(res, 200, { ok:true, total:rows.length, top, me:mine ? { rank:mine.rank, name:mine.name, lifetime:mine.lifetime } : null });
     }
     send(res, 404, { ok:false, error:"not_found" });
-  });
+  }
   server.players = players;
   return server;
 }

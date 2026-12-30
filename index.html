@@ -1926,7 +1926,12 @@ function sessionLost() {
 }
 async function serverCall(method, path, body) {
   inflight++;
-  try { const r = await api(method, path, body); if (r.code >= 500 || r.code === 0) throw new Error("server"); netDown = false; return r; }
+  try {
+    const r = await api(method, path, body);
+    if (/^account_/.test(r.body.error || "")) { if (!netDown) toast("The server cannot read this account. Nothing has been changed; please tell the owner."); netDown = true; return null; }
+    if (r.code >= 500 || r.code === 0) throw new Error("server");
+    netDown = false; return r;
+  }
   catch (e) { netError(null, e); return null; }
   finally { inflight--; }
 }

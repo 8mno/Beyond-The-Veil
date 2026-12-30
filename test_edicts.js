@@ -43,7 +43,6 @@ srv.listen(0, "127.0.0.1", async () => {
     const p = srv.players.get(reg.id); p.S.edictOffer = ["quiet", "hungry", "frugal"];
     r = await call(port, "POST", "/api/action", { a:"edict", id:"bloodtide" }, reg.token); assert.strictEqual(r.ok, false);
     r = await call(port, "POST", "/api/action", { a:"edict", id:"quiet" }, reg.token); assert.ok(r.ok && C.deserialize(r.state).edict === "quiet"); ok("the server binds an offered Edict and only an offered one");
-    if (!process.env.JSDOM_PATH && !fs.existsSync("node_modules/jsdom")) { console.log(n + " edict checks passed (browser part skipped: jsdom missing)"); srv.close(); process.exit(0); }
     // ---- browser (offline play)
     const { JSDOM, VirtualConsole } = require(process.env.JSDOM_PATH || "jsdom");
     const T = C.newState(); T.cycle = 2; T.souls = 2e11; T.run = 2e11; T.lifetime = 3e11; T.seen.c1 = true; T.seen.c2 = true; T.skipStory = true;

@@ -36,5 +36,19 @@ Rules enforced: time comes from the server clock; offline gains use the engine's
 
 Limits: accounts are anonymous tokens (lose the token, lose the account); storage is one JSON file per player; there is no leaderboard or recovery flow yet. Behind a reverse proxy, forward the client address if you rely on the register limit.
 
+## Data safety and recovery
+Each account is `<id>.json` in `DATA_DIR`, with a `<id>.bak` copy refreshed at most 10 minutes behind, and at once when a password, session or recovery code changes.
+
+| What happened | What the server does |
+|---|---|
+| `<id>.json` is damaged, backup is good | restores the backup, keeps the damaged file as `<id>.corrupt-<time>`, logs it |
+| both are damaged | answers that account with `503 account_damaged` and changes neither file; everyone else is unaffected |
+| the file was written by a newer game version | answers `503 account_newer` and does not touch it: deploy the newer server |
+| a write fails (disk full, permissions) | answers `503 storage_failed`; the action is not applied |
+
+To repair an `account_damaged` account: copy the folder somewhere safe first, fix or replace `<id>.json` with a good copy (from your own backup), then restart the server. Do not delete the damaged file while the username should stay reserved.
+
+The `.bak` files live on the same disk, so they do not protect against losing the disk. Copy `DATA_DIR` elsewhere regularly. Deleting an account also deletes its backup and set-aside copies, but not copies you made yourself.
+
 ## Deploying on Railway
 `package.json` provides `npm start`. Create a service from this repo, attach a volume at `/data`, and set `DATA_DIR=/data` and `ALLOWED_ORIGIN=https://8mno.github.io`. Railway supplies `PORT`.

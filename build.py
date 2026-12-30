@@ -20,7 +20,7 @@ def module(name, export):
     return code.replace(ROOT_TOKEN, "(__ns)") + "\nvar " + export + " = __ns." + export + ";\n"
 
 app = ('(function () {\n"use strict";\nvar __ns = {};\n'
-       + module("story.js", "Story") + module("integrity.js", "Integrity") + module("world.js", "World") + module("core.js", "Core")
+       + module("story.js", "Story") + module("integrity.js", "Integrity") + module("savestore.js", "SaveStore") + module("world.js", "World") + module("core.js", "Core")
        + read("ui.js") + "\n})();")
 html = (src / "template.html").read_text()
 for marker, text in [("/*ICONS*/", read("icons.svg")), ("/*CSS*/", read("style.css")), ("/*APP*/", app)]:

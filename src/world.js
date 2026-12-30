@@ -95,6 +95,7 @@ function sanitizeWorld(w) {
       busy[e.spirit] = true; W.expeditions.push({ spirit:e.spirit, id:e.id, end:num(e.end) });
     }
   }
+  for (const k of Object.keys(w)) if (k !== "__proto__" && !(k in W)) W[k] = w[k];   // fields from later builds are carried, not dropped
   return W;
 }
 
@@ -270,6 +271,6 @@ function buyBoon(S, id) {
   return true;
 }
 
-root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
+root.World = { WORLD_VERSION, ROOMS, ROOM_BY_ID, SPIRITS, SPIRIT_BY_ID, REGIONS, newWorld, sanitizeWorld, migrate, MIGRATIONS, roomUnlocked, roomAvailable, restoreRoom, meetSpirits, addChronicle, BOONS, BOON_BY_ID, RES_LABEL, boonLevel, boonCost, buyBoon, REGION_INFO, EXPEDITIONS, EXP_BY_ID, regionOpen, syncRegions, sync, expeditionActive, idleExplorers, availableExpeditions, startExpedition, expeditionLeft, claimExpedition, QUESTS, CHRONICLE_TEXT, currentQuest, questProgress, completeQuest };
 if (typeof module !== "undefined" && module.exports) module.exports = root.World;
 })(typeof window !== "undefined" ? window : globalThis);

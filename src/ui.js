@@ -9,27 +9,47 @@ const PKEY = "beyondTheVeil_ui_v1";   // UI preferences only; never part of the 
 const R = ST.ROMAN;
 
 // ------------------------------------------------------------ ui prefs (separate from the save)
-const P = (function () {
-  const p = { qty:1, motion:"auto", rooms:{}, intro:{}, sfx:2, music:1, token:"", online:false, username:"" };
-  try {
-    const r = JSON.parse(localStorage.getItem(PKEY));
-    if (r) {
-      if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
-      if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
-      if (r.rooms && typeof r.rooms === "object") p.rooms = r.rooms;
-      if (r.intro && typeof r.intro === "object") p.intro = r.intro;
-      if (r.counted && typeof r.counted === "object") p.counted = r.counted;
-      if (typeof r.firstDay === "string") p.firstDay = r.firstDay;
-      if (r.noCount === true) p.noCount = true;
-      for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
-      if (typeof r.token === "string" && /^[a-f0-9]{16}\.[a-f0-9]{64}$/.test(r.token)) p.token = r.token;
-      if (typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username)) p.username = r.username;
-      p.online = r.online === true && !!p.token;
-    }
-  } catch (e) { /* defaults */ }
+// Every tab shares one stored copy. A tab writes only what it changed itself, so an older tab cannot undo a newer login or setting.
+const TOKEN_RE = /^[a-f0-9]{16}\.[a-f0-9]{64}$/, AUTH_KEYS = ["token", "username", "guest"], MAP_KEYS = ["rooms", "intro", "counted"];
+function diskP() {   // the stored preferences, keeping only well-formed values; null if unreadable
+  let r; try { r = JSON.parse(localStorage.getItem(PKEY)); } catch (e) { return null; }
+  if (!r || typeof r !== "object") return null;
+  const p = {};
+  if ([1, 10, 100, "max"].indexOf(r.qty) >= 0) p.qty = r.qty;
+  if (r.motion === "on" || r.motion === "auto") p.motion = r.motion;
+  for (const k of MAP_KEYS) if (r[k] && typeof r[k] === "object") p[k] = r[k];
+  if (typeof r.firstDay === "string") p.firstDay = r.firstDay;
+  if (typeof r.noCount === "boolean") p.noCount = r.noCount;
+  for (const k of ["sfx", "music"]) if ([0, 1, 2, 3].indexOf(r[k]) >= 0) p[k] = r[k];
+  p.token = typeof r.token === "string" && TOKEN_RE.test(r.token) ? r.token : "";
+  p.guest = typeof r.guest === "string" && TOKEN_RE.test(r.guest) ? r.guest : "";
+  p.username = typeof r.username === "string" && /^[A-Za-z0-9_]{3,16}$/.test(r.username) ? r.username : "";
+  p.online = r.online === true && !!p.token;
   return p;
-})();
-function saveP() { try { localStorage.setItem(PKEY, JSON.stringify(P)); } catch (e) { /* ignore */ } }
+}
+const P = Object.assign({ qty:1, motion:"auto", rooms:{}, intro:{}, sfx:2, music:1, token:"", guest:"", online:false, username:"" }, diskP());
+const seenP = {};   // what this tab last read or wrote, to tell its own changes apart
+function noteP(keys) { for (const k of keys || Object.keys(P)) seenP[k] = JSON.stringify(P[k]); }
+noteP();
+const changedP = k => JSON.stringify(P[k]) !== seenP[k];
+function saveP() {
+  const disk = diskP();
+  const auth = AUTH_KEYS.some(changedP);   // token, username and guest belong together
+  const out = Object.assign({}, disk);
+  for (const k of Object.keys(P)) {
+    const mine = !disk || !(k in disk) || changedP(k) || (auth && AUTH_KEYS.indexOf(k) >= 0);
+    if (!mine) { if (AUTH_KEYS.indexOf(k) < 0 && k !== "online") P[k] = disk[k]; continue; }   // another tab's login is left alone, not taken over
+    const grew = MAP_KEYS.indexOf(k) >= 0 && disk && disk[k] && Object.keys(JSON.parse(seenP[k] || "{}")).every(x => x in P[k]);
+    out[k] = grew ? P[k] = Object.assign({}, disk[k], P[k]) : P[k];
+  }
+  try { localStorage.setItem(PKEY, JSON.stringify(out)); noteP(); } catch (e) { /* ignore */ }
+}
+function refreshAuth() {   // before acting on the account while offline, use the newest login on this device
+  const disk = P.online ? null : diskP();
+  if (!disk) return;
+  for (const k of AUTH_KEYS) P[k] = disk[k];
+  noteP(AUTH_KEYS);
+}
 function lowMotion() {
   if (P.motion === "on") return true;
   try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
@@ -49,11 +69,49 @@ function readSlot(k) {
   return plausible(st) ? { st, raw } : { bad:true };
 }
 function writeSlot(k, raw) { localStorage.setItem(k, raw); localStorage.setItem(k + ".sig", sign(raw)); }
+// ------------------------------------------------------------ one tab owns the offline save (the newest one, until another says "Play here")
+const OWNER = KEY + ".owner", TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+let seenRaw = null, paused = false;
+const storedRaw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+// A save from a newer build is never written over, rewritten or taken away from the tab that made it.
+const isNewer = raw => !!raw && SaveStore.inspect(raw, C.SAVE_VERSION).reason === "newer";
+let newerSave = false;
+function newerSheet() {
+  urgentSheet({ kicker:"Save check", title:"This save is from a newer version", text:"This page is an older copy of the game, so it has stopped and left your save as it was. Reload to get the newer version.",
+    buttons:[{ label:"Reload", cls:"primary plain", keep:true, fn:() => location.reload() }] });
+}
+function claim() { paused = false; if (isNewer(storedRaw())) return; try { localStorage.setItem(OWNER, TAB); } catch (e) { /* storage blocked: nothing to share */ } }
+function mayWrite() {
+  if (paused) return false;
+  if (newerSave || isNewer(storedRaw())) { newerSheet(); return false; }
+  let owner = null; try { owner = localStorage.getItem(OWNER); } catch (e) { return true; }
+  const verdict = SaveStore.canWrite(TAB, owner, seenRaw, storedRaw());
+  if (verdict === "not_owner") pauseSheet(); else if (verdict === "changed") changedSheet();
+  return verdict === "ok";
+}
+// Replaces whatever is on screen: nothing else may be answered while the save is in question.
+function urgentSheet(m) { paused = true; modalQueue.length = 0; modalQueue.push(Object.assign({ esc:-1, focus:0 }, m)); nextModal(); }
+function pauseSheet() {
+  urgentSheet({ kicker:"Open elsewhere", title:"Playing in another tab", text:"Your game is open in another tab, and this one has stopped so it cannot overwrite it.",
+    buttons:[{ label:"Play here", cls:"primary plain", fn:openOffline }] });
+}
+function changedSheet() {
+  let other = null; try { const raw = storedRaw(); other = raw && C.deserialize(raw); } catch (e) { /* unreadable */ }
+  urgentSheet({ kicker:"Save check", title:"Your save changed elsewhere",
+    html:`<p class="sheet-line">Something else, perhaps an older copy of the game, wrote over the save. Which one do you want?</p><p class="sheet-line">This tab: <b>${saveLine(S)}</b></p><p class="sheet-line">Stored: <b>${other ? saveLine(other) : "no readable save"}</b></p>`,
+    buttons:[{ label:"Keep this tab's game", cls:"primary plain", fn:() => { seenRaw = storedRaw(); claim(); save(); } }, { label:"Load the other", cls:"plain", fn:openOffline }] });
+}
+// Load the offline save afresh and take ownership of it.
+function openOffline() { pendingReaps = 0; reapsDuringFlight = 0; greyQueue.length = 0; claim(); S = loadGame(); lastHtml = ""; roomSel = null; resetWatch(); renderTab(true); renderTop(); if (newerSave) newerSheet(); }
 let tamperNotice = "";
 
 // ------------------------------------------------------------ state
 function loadGame() {
   let cur = null, bak = null;
+  seenRaw = storedRaw();
+  let spare = null; try { spare = localStorage.getItem(KEY + ".bak"); } catch (e) { /* ignore */ }
+  newerSave = isNewer(seenRaw) || isNewer(spare);
+  if (newerSave) return C.newState();   // nothing here is played or written
   try { cur = readSlot(KEY); } catch (e) { cur = { bad:true }; }
   try { bak = readSlot(KEY + ".bak"); } catch (e) { bak = null; }
   if (cur && cur.st) { cur.st._offline = C.offline(cur.st, Date.now()); return cur.st; }
@@ -74,8 +132,9 @@ function save() {
   try {
     const raw = C.serialize(S);
     if (!plausible(S)) return false;   // never write numbers that play cannot reach
+    if (!mayWrite()) return false;
     try { const prev = readSlot(KEY); if (prev && prev.st) writeSlot(KEY + ".bak", prev.raw); } catch (e) { /* no backup this time */ }
-    writeSlot(KEY, raw); return true;
+    writeSlot(KEY, raw); seenRaw = raw; return true;
   } catch (e) { return false; }
 }
 
@@ -117,19 +176,35 @@ function adopt(r) {
   return true;
 }
 function netError(r, e) {
-  if (r && r.code === 401) { P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); S = loadGame(); lastHtml = ""; return; }
+  if (r && r.code === 401) return sessionLost();
   if (!netDown) { netDown = true; toast("Cannot reach the server. Retrying..."); }
+}
+function sessionLost() {
+  const disk = diskP();
+  if (disk && disk.online && disk.token !== P.token) {   // another tab holds a newer login: follow it
+    for (const k of AUTH_KEYS) P[k] = disk[k];
+    noteP(AUTH_KEYS); toast("Your login changed in another tab. Following it."); syncState(); return;
+  }
+  if (!disk || disk.token === P.token) { if (P.guest === P.token) P.guest = ""; P.token = ""; P.username = ""; }
+  P.online = false; saveP(); toast("The server no longer knows this account. Switched to offline play."); openOffline();
 }
 async function serverCall(method, path, body) {
   inflight++;
-  try { const r = await api(method, path, body); if (r.code >= 500 || r.code === 0) throw new Error("server"); netDown = false; return r; }
+  try {
+    const r = await api(method, path, body);
+    if (/^account_/.test(r.body.error || "")) { if (!netDown) toast("The server cannot read this account. Nothing has been changed; please tell the owner."); netDown = true; return null; }
+    if (r.code >= 500 || r.code === 0) throw new Error("server");
+    netDown = false; return r;
+  }
   catch (e) { netError(null, e); return null; }
   finally { inflight--; }
 }
 const ERR_TEXT = { too_early:"Reach field 8 first.", cannot_afford:"You cannot afford that.", cannot_buy:"You cannot buy that yet.", not_ready:"That is not ready yet.", too_fast:"Slow down a little.", no_spirit:"The spirit slipped away.", cannot_send:"That journey cannot start." };
+// A reply that arrives after this tab went offline, or changed account, must not touch the game on screen.
+const leftSession = token => !P.online || P.token !== token;
 async function sendAction(body, onOk) {
-  const r = await serverCall("POST", "/api/action", body);
-  if (!r) return;
+  const asked = P.token, r = await serverCall("POST", "/api/action", body);
+  if (!r || leftSession(asked)) return;
   if (r.code === 401) return netError(r);
   if (r.code === 429) { toast(ERR_TEXT.too_fast); return; }
   adopt(r);
@@ -140,12 +215,14 @@ async function sendAction(body, onOk) {
 async function flushReaps() {
   if (!P.online || pendingReaps < 1 || inflight) return;
   const n = Math.min(60, pendingReaps); pendingReaps -= n; reapsDuringFlight = pendingReaps;
-  const r = await serverCall("POST", "/api/action", { a:"reap", n });
+  const asked = P.token, r = await serverCall("POST", "/api/action", { a:"reap", n });
+  if (leftSession(asked)) return;
   if (r && r.code !== 401 && r.code !== 429) adopt(r); else if (r && r.code === 401) netError(r);
 }
 async function syncState() {
   if (!P.online || inflight || pendingReaps || greyQueue.length) return;
-  const r = await serverCall("GET", "/api/state");
+  const asked = P.token, r = await serverCall("GET", "/api/state");
+  if (leftSession(asked)) return;
   if (r && r.code === 401) return netError(r);
   if (r) { adopt(r); renderTab(false); }
 }
@@ -205,6 +282,7 @@ const PRIVACY_LINK = `<a href="privacy.html" target="_blank" rel="noopener" styl
 const AUTH_ERR = { invalid_code:"That name and recovery code do not match.", bad_username:"Usernames are 3 to 16 letters, digits or underscores.", reserved_username:"That name is reserved.", bad_password:"Passwords need 8 to 72 characters and cannot match the username.", username_taken:"That username is taken.", invalid_login:"Wrong username or password.", rate_limited:"Too many tries. Wait a while and try again.", already_has_account:"This account already has a username.", server_full:"The server is full right now." };
 const FIELD = "width:100%;min-height:44px;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--veil);color:var(--ash);font:inherit";
 function connectSheet() {
+  refreshAuth();
   showModal({
     kicker:"Online mode", title:"Play on a server",
     html:`<p class="sheet-line">Online, the server keeps your progress and your numbers cannot be edited here. It uses a <b>separate account</b>: your offline save is kept untouched and you can switch back at any time. Accounts appear on the Rankings tab.</p>` +
@@ -219,8 +297,11 @@ function connectSheet() {
 async function doConnect(mode) {
   const user = ($("accUser").value || "").trim(), pass = $("accPass").value || "";
   if (mode !== "guest" && (!user || !pass)) { toast("Enter a username and password."); return; }
+  refreshAuth();
   const prev = { token:P.token, username:P.username };
-  const reuseGuest = mode === "guest" && P.token && !P.username;
+  const guest = P.token && !P.username ? P.token : P.guest;   // an account login must not lose the guest's progress
+  const reuseGuest = mode === "guest" && !!guest;
+  if (reuseGuest) { P.token = guest; P.username = ""; }
   let r0 = null;
   if (!reuseGuest) {
     const path = mode === "login" ? "/api/login" : mode === "signup" ? "/api/signup" : "/api/register";
@@ -228,9 +309,11 @@ async function doConnect(mode) {
     if (!r || !r.body.ok) { Object.assign(P, prev); toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach that server."); return; }
     P.token = r.body.token; P.username = mode === "guest" ? "" : (r.body.username || user); r0 = r;
   }
-  P.online = true; saveP(); nextModal();
+  P.guest = mode === "guest" ? P.token : guest;
+  save(); P.online = true; saveP(); nextModal();
   if (r0 && r0.body.recovery) codeSheet(r0.body.recovery);
-  const st = await serverCall("GET", "/api/state");
+  const asked = P.token, st = await serverCall("GET", "/api/state");
+  if (leftSession(asked)) return;
   if (!st || !adopt(st)) { P.online = false; saveP(); toast("The server did not answer. Staying offline."); return; }
   board = null; resetWatch(); toast(P.username ? `Signed in as ${P.username}.` : "Connected as a guest."); renderTab(true); renderTop();
 }
@@ -250,7 +333,13 @@ async function doClaim() {
   if (!user || !pass) { toast("Enter a username and password."); return; }
   const r = await serverCall("POST", "/api/account", { username:user, password:pass });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  P.username = r.body.username; saveP(); board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
+  const disk = diskP(), others = !!disk && disk.token !== P.token;
+  if (disk) P.guest = disk.guest;
+  if (P.guest === P.token) P.guest = "";
+  P.username = r.body.username;
+  if (others) { noteP(["token", "username"]); if (P.guest !== disk.guest) try { localStorage.setItem(PKEY, JSON.stringify(Object.assign(disk, { guest:"" }))); } catch (e) { /* ignore */ } noteP(["guest"]); }
+  else saveP();
+  board = null; nextModal(); toast(`Account created: ${P.username}.`); renderTab(true);
   if (r.body.recovery) codeSheet(r.body.recovery);
 }
 function codeSheet(code) {
@@ -276,7 +365,8 @@ async function doRecover() {
   if (!username || !code || !password) { toast("Fill in all three fields."); return; }
   const r = await serverCall("POST", "/api/recover", { username, code, password });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  P.token = r.body.token; P.username = r.body.username; P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
+  refreshAuth(); if (P.token && !P.username) P.guest = P.token;
+  P.token = r.body.token; P.username = r.body.username; save(); P.online = true; saveP(); nextModal(); codeSheet(r.body.recovery);
   adopt(r); board = null; resetWatch(); toast(`Password changed. Signed in as ${P.username}.`); renderTab(true); renderTop();
 }
 function newCodeSheet() {
@@ -301,11 +391,30 @@ function deleteSheet() {
 async function doDelete() {
   const r = await serverCall("POST", "/api/delete-account", { password:$("delPass") ? $("delPass").value : "" });
   if (!r || !r.body.ok) { toast(r ? (AUTH_ERR[r.body.error] || "The server refused that.") : "Could not reach the server."); return; }
-  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online; P.token = ""; P.username = ""; P.online = false; saveP(); if (wasOn) { S = loadGame(); lastHtml = ""; resetWatch(); } board = null; renderTab(true); renderTop(); toast("Account deleted.");
+  nextModal(); if (tab === "rankings") tab = "reapers"; const wasOn = P.online;
+  dropSession(true); if (wasOn) openOffline(); board = null; renderTab(true); renderTop(); toast("Account deleted.");
 }
 async function doLogout() {
-  await serverCall("POST", "/api/logout", {});
-  if (tab === "rankings") tab = "reapers"; P.token = ""; P.username = ""; P.online = false; saveP(); S = loadGame(); lastHtml = ""; board = null; resetWatch(); toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
+  if (await serverCall("POST", "/api/logout", {})) return finishLogout();
+  showModal({
+    kicker:"Log out", title:"The server cannot be reached",
+    text:"You can stay signed in and try again later, or log out on this device only. Logging in again will need your password.",
+    buttons:[{ label:"Stay signed in", cls:"primary plain" }, { label:"Log out on this device", cls:"plain", fn:finishLogout }], esc:0, focus:0,
+  });
+}
+// Forget this tab's session (the account is also gone when `erased`). A newer login stored by another tab stays.
+function dropSession(erased) {
+  const gone = P.token, disk = diskP();
+  if (disk) { for (const k of AUTH_KEYS) P[k] = disk[k]; noteP(AUTH_KEYS); }
+  const others = P.token !== gone;
+  if (!others) { P.token = ""; P.username = ""; }
+  if (erased && P.guest === gone) P.guest = "";
+  P.online = false; if (others) noteP(["online"]);
+  saveP();
+}
+function finishLogout() {
+  if (tab === "rankings") tab = "reapers";
+  dropSession(false); openOffline(); board = null; toast("Logged out. Your offline save is back."); renderTab(true); renderTop();
 }
 // ---- rankings
 let board = null, boardAt = 0, boardBusy = false;
@@ -329,8 +438,8 @@ function rankingsHtml() {
   else h += `<div class="note">${board.total | 0} ranked player${board.total === 1 ? "" : "s"}.</div>`;
   return h;
 }
-function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; S = loadGame(); lastHtml = ""; resetWatch(); toast("Offline. Your offline save is back."); }
-function goOnline() { if (P.token) { P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
+function goOffline() { if (tab === "rankings") tab = "reapers"; P.online = false; saveP(); board = null; openOffline(); toast("Offline. Your offline save is back."); }
+function goOnline() { refreshAuth(); if (P.token) { save(); P.online = true; saveP(); syncState(); toast("Back online."); } else connectSheet(); }
 
 // ------------------------------------------------------------ log / toast / modal
 const logLines = [];
@@ -369,7 +478,7 @@ function nextModal() {
     el.type = "button";
     if (btn.cls) el.className = btn.cls;
     el.innerHTML = (btn.icon ? `<span class="emblem">${ico(btn.icon)}</span>` : "") + `<span class="btn-copy">${btn.label}${btn.sub ? `<small>${btn.sub}</small>` : ""}</span>`;
-    el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep) nextModal(); };
+    el.onclick = () => { if (btn.fn) btn.fn(); if (!btn.keep && curModal === m) nextModal(); };   // fn may have replaced this sheet
     b.appendChild(el);
   });
   const f = b.children[m.focus != null ? m.focus : 0];
@@ -426,7 +535,8 @@ function resetSheet() {
     kicker:"Delete all progress", title:"Erase everything?",
     html:`<p class="sheet-line">This deletes every cycle, memory, spirit and ending, and cannot be undone. Export your save first if you might want it back.</p>`,
     buttons:[{ label:"Cancel", cls:"primary plain" }, { label:"Delete everything", cls:"danger plain", fn:() => {
-      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig"].forEach(k => localStorage.removeItem(k)); S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
+      if (!mayWrite()) return;
+      [KEY, KEY + ".sig", KEY + ".bak", KEY + ".bak.sig", PRE, PRE + ".sig"].forEach(k => localStorage.removeItem(k)); seenRaw = null; S = C.newState(); lastHtml = ""; parts.length = 0; resetWatch(); roomSel = null; P.rooms = {}; saveP(); renderTab(true); renderTop();
     } }], esc:0, focus:0,
   });
 }
@@ -579,11 +689,43 @@ function exportSave() {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => toast("Save copied to clipboard."), () => prompt("Copy your save:", s));
   else prompt("Copy your save:", s);
 }
+const PRE = KEY + ".preimport";
+const IMPORT_ERR = { unreadable:"That save could not be read.", not_a_save:"That is not a Beyond the Veil save.", newer:"That save comes from a newer version of the game. Reload the page and try again." };
 function importSave() {
-  const s = prompt("Paste your save:");
-  if (!s) return;
-  try { const st = C.deserialize(decodeURIComponent(escape(atob(s.trim())))); if (!plausible(st)) { toast("That save failed its integrity check."); return; } S = st; S.lastSave = Date.now(); lastHtml = ""; resetWatch(); save(); toast("Save loaded."); }
-  catch (e) { toast("That save could not be read."); }
+  const text = prompt("Paste your save:");
+  if (!text) return;
+  let st;
+  try {
+    const json = decodeURIComponent(escape(atob(text.trim())));
+    const seen = SaveStore.inspect(json, C.SAVE_VERSION);
+    if (!seen.ok) { toast(IMPORT_ERR[seen.reason]); return; }
+    st = C.deserialize(json);
+  } catch (e) { toast(IMPORT_ERR.unreadable); return; }
+  if (!plausible(st)) { toast("That save failed its integrity check."); return; }
+  replaceSheet({ kicker:"Import save", title:"Replace your save?", next:st, label:"Replace it", done:"Save loaded. The old one is kept in Settings." });
+}
+const saveLine = s => `Cycle ${R[s.cycle] || s.cycle} · ${C.fmt(s.lifetime)} lifetime souls · ${s.stats.ascensions} rebirths · ${C.endingsSeen(s)} endings`;
+// Shows both saves and, only on confirmation, swaps them. The one being replaced is stored first, or nothing changes.
+function replaceSheet(o) {
+  const old = o.label === "Replace it" ? keptSave() : null;
+  showModal({
+    kicker:o.kicker, title:o.title,
+    html:`<p class="sheet-line">Now: <b>${saveLine(S)}</b></p><p class="sheet-line">Becomes: <b>${saveLine(o.next)}</b></p><p class="sheet-line dim small">Your current save is kept aside, and you can restore it from Settings.</p>` + (old ? `<p class="sheet-line dim small">Kept copy to be overwritten: <b>${saveLine(old)}</b></p>` : ""),
+    buttons:[{ label:"Keep my current save", cls:"primary plain" }, { label:o.label, cls:"danger plain", fn:() => swapSave(o.next, o.done) }], esc:0, focus:0,
+  });
+}
+function swapSave(next, done) {
+  if (P.online || !mayWrite()) return;
+  try { S.lastSave = Date.now(); writeSlot(PRE, C.serialize(S)); }
+  catch (e) { toast("Nothing changed: a safety copy of your current save could not be stored."); return; }
+  S = next; S.lastSave = Date.now(); lastHtml = ""; resetWatch();
+  toast(save() ? done : "Loaded, but it could not be stored on this device.");
+  renderTab(true); renderTop();
+}
+function keptSave() { try { const k = readSlot(PRE); return k && k.st || null; } catch (e) { return null; } }
+function restoreSave() {
+  const kept = keptSave();
+  if (kept) replaceSheet({ kicker:"Restore", title:"Restore the earlier save?", next:kept, label:"Restore it", done:"Earlier save restored." });
 }
 function setTab(id) { tab = id; renderTab(true); renderTabs(); }
 
@@ -594,7 +736,7 @@ function act(el) {
     const body = onlineBody(a, id);
     if (body === null) return;
     if (body) { sendAction(body, b => onlineReaction(a, id, b)); return; }
-    if (a === "save" || a === "export" || a === "import" || a === "reset") { toast("Not available online: the server keeps your save."); return; }
+    if (a === "save" || a === "export" || a === "import" || a === "restore" || a === "reset") { toast("Not available online: the server keeps your save."); return; }
   }
   switch (a) {
     case "gen": {
@@ -628,6 +770,7 @@ function act(el) {
     case "save": toast(save() ? "Saved." : "Could not save (storage blocked?)."); break;
     case "export": exportSave(); break;
     case "import": importSave(); break;
+    case "restore": restoreSave(); break;
     case "skip": S.skipStory = !S.skipStory; break;
     case "sfx": case "music": P[a] = (P[a] + 1) % 4; saveP(); initAudio(); applyVolume(); sfx("buy"); break;
     case "motion": P.motion = P.motion === "on" ? "auto" : "on"; saveP(); applyMotion(); break;
@@ -932,6 +1075,7 @@ function menuHtml() {
   h += card({ act:"save", icon:"check", title:"Save now", desc:"The game also saves every 15 seconds." });
   h += card({ act:"export", icon:"fragment", title:"Export save to clipboard" });
   h += card({ act:"import", icon:"fragment", title:"Import save" });
+  if (!P.online && keptSave()) h += card({ act:"restore", icon:"break", title:"Restore the save from before import", desc:"Swaps it with your current one." });
   h += card({ act:"skip", icon:"memory", title:"Skip story pop-ups", cost:S.skipStory ? "ON" : "OFF" });
   h += card({ act:"sfx", icon:"ritual", title:"Sound effects", cost:VOL_NAME[P.sfx] });
   h += card({ act:"music", icon:"spirit", title:"Ambient sound", cost:VOL_NAME[P.music] });
@@ -1241,7 +1385,7 @@ $("tabs").addEventListener("keydown", e => {
 $("edict").addEventListener("click", () => edictSheet());
 $("reap").addEventListener("pointerdown", e => { e.preventDefault(); reap(); });
 $("reap").addEventListener("click", e => { if (e.detail === 0) reap(); });
-function reap() { C.reap(S, Date.now()); sfx("reap"); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
+function reap() { if (paused) return; C.reap(S, Date.now()); sfx("reap"); if (P.online) { pendingReaps++; if (inflight) reapsDuringFlight++; } swing = lowMotion() ? 1 : 5; sparkBurst(5); }
 $("spirit").addEventListener("pointerdown", e => { e.preventDefault(); catchSpirit(); });
 function strike() {
   if (!S.hollow || modalOpen) return;
@@ -1565,6 +1709,7 @@ setInterval(() => { if (menuOpen) titleRefresh(); }, 500);
 let lastMs = Date.now();
 setInterval(() => {
   const now = Date.now(); let gap = (now - lastMs) / 1000; lastMs = now;
+  if (paused) return;
   if (gap > 900) { S.lastSave = now - gap * 1000; const off = C.offline(S, now); announceOffline(off); gap = 0; }
   C.tick(S, gap, now);
   if (P.online) { S.queue.length = 0; if (S.spirit !== srvSpirit) S.spirit = srvSpirit && srvSpirit.until > now ? srvSpirit : null; if (S.hollow !== srvHollow) S.hollow = srvHollow && srvHollow.until > now ? srvHollow : null; }   // online: only the server decides events and spirits
@@ -1575,6 +1720,11 @@ setInterval(save, 15000);
 setInterval(flushReaps, 800);
 setInterval(syncState, 2500);
 window.addEventListener("beforeunload", save);
+window.addEventListener("storage", e => {
+  if (P.online || paused) return;
+  if (e.key === OWNER && e.newValue && e.newValue !== TAB) pauseSheet();
+  else if (e.key === KEY) mayWrite();
+});
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 let lastStill = 0;
 (function frame(ts) {
@@ -1591,6 +1741,7 @@ function announceOffline(off) {
 }
 
 // ------------------------------------------------------------ boot
+if (!P.online) claim();
 resetWatch();
 if (P.online) syncState();
 renderTop(); renderTab(true);
@@ -1602,5 +1753,6 @@ if (S._offline && !P.online) announceOffline(S._offline);
 if (watch.returned) toast(`${watch.returned} expedition${watch.returned > 1 ? "s" : ""} returned while you were away. Visit the Expedition Board.`);
 if (!S.seen.c1) log("The grey waits. Begin the harvest.");
 if (tamperNotice) { log(tamperNotice, "story"); showModal({ kicker:"Save check", title:"Save could not be verified", text:tamperNotice }); }
+if (newerSave && !P.online) newerSheet();
 
 })();

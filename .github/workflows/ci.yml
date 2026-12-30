@@ -10,31 +10,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: npm install --no-save jsdom typescript@5.9.3 @types/node@22
+      - run: npm install --no-package-lock
+      - name: Browser for the real-browser tests
+        run: npx playwright install --with-deps chromium
       - name: Type check (engine and server)
         run: npx tsc -p .
       - name: Built index.html is up to date
         run: python3 build.py && git diff --exit-code index.html
-      - run: node test_saves.js
-      - run: node test_ui.js
-      - run: node test_finale.js
-      - run: node test_integrity.js
-      - run: node test_server.js
-      - run: node test_online.js
-      - run: node test_accounts.js
-      - run: node test_accounts_ui.js
-      - run: node test_import.js
-      - run: node test_tabs.js
-      - run: node test_prefs.js
-      - run: node test_server_resilience.js
-      - run: node test_newer.js
-      - run: node test_edicts.js
-      - run: node test_vows.js
-      - run: node test_server_lock.js
-      - run: node test_momentum.js
-      - run: node test_daily.js
-      - run: node test_grey.js
-      - run: node test_title.js
-      - run: node test_sound.js
-      - run: node test_recovery.js
-      - run: node test_privacy.js
+      - name: All tests
+        run: npm test
